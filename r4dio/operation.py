@@ -6,7 +6,7 @@ from typing import Optional
 
 import streampu as spu
 
-from ._factory import module_class, n_samples, register, resolve_iq
+from ._factory import build, n_samples, register, resolve_iq
 
 
 def abs2(x: spu.Socket, iq: Optional[bool] = None) -> spu.Socket:
@@ -21,6 +21,6 @@ def abs2(x: spu.Socket, iq: Optional[bool] = None) -> spu.Socket:
         The output socket (real, same dtype, one value per sample).
     """
     iq = resolve_iq(x, iq)
-    mdl = module_class("Abs2", x, iq)(n_samples(x, iq))
+    mdl = build("Abs2", x, iq, n_samples(x, iq))
     register(mdl.abs2)
     return mdl.abs2(x)

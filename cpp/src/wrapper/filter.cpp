@@ -1,0 +1,47 @@
+#include "common.hpp"
+#include "r4dio/Module/Filter/Delay.hpp"
+#include "r4dio/Module/Filter/FIR.hpp"
+#include "r4dio/Module/Filter/Padding.hpp"
+
+namespace py = pybind11;
+using namespace py::literals;
+
+void
+r4dio::wrapper::wrap_filter(py::module_& m)
+{
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::FIR<R, IQ>;
+          py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+            m, class_name<R, IQ>("FIR").c_str(), "FIR filter with real coefficients, continuous across frames.");
+          c.def(py::init<const size_t, const std::vector<R>&>(), "n"_a, "h"_a,
+                "n: number of samples per frame; h: coefficients, h[0] applies to the current sample.");
+          c.def_property_readonly("h", &M::get_h, "Coefficients of the filter.");
+          def_block_properties<M>(c);
+      });
+
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Delay<R, IQ>;
+          py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+            m, class_name<R, IQ>("Delay").c_str(), "Delay by an integer number of samples, continuous across frames.");
+          c.def(py::init<const size_t, const size_t>(), "n"_a, "delay"_a,
+                "n: number of samples per frame; delay: in samples, may exceed n.");
+          c.def_property_readonly("n_delay", &M::get_delay, "Delay in samples.");
+          def_block_properties<M>(c);
+      });
+
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Padding<R, IQ>;
+          py::class_<M, spu::module::Stateful> c(
+            m, class_name<R, IQ>("Padding").c_str(), "Lengthens each frame to n_out samples with a constant value.");
+          c.def(py::init<const size_t, const size_t, const R>(), "n_in"_a, "n_out"_a, "value"_a = R(0),
+                "n_in, n_out: number of samples per frame at the input and at the output (n_out >= n_in).");
+          c.def_property_readonly("value", &M::get_value, "Value of the added reals.");
+          def_block_properties<M>(c);
+      });
+}

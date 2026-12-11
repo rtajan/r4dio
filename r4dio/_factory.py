@@ -47,9 +47,14 @@ def resolve_iq(x: spu.Socket, iq: Optional[bool]) -> bool:
     return bool(iq)
 
 
+def n_frames(x: spu.Socket) -> int:
+    """Number of frames of `x` (the one of the module that owns it)."""
+    return x.task.module.n_frames
+
+
 def n_samples(x: spu.Socket, iq: bool) -> int:
     """Number of samples per frame of `x`."""
-    n = len(x)
+    n = x.n_elmts // n_frames(x)
     if iq and n % 2:
         msg = f"an IQ socket holds an even number of reals, '{x.name}' holds {n}."
         raise ValueError(msg)
@@ -63,6 +68,13 @@ def module_class(base: str, x: spu.Socket, iq: bool):
         msg = f"R4DIO processes float32 or float64 samples, the socket '{x.name}' is {dtype}."
         raise TypeError(msg)
     return getattr(_cpp, f"{base}_{dtype}_{'iq' if iq else 'real'}")
+
+
+def build(base: str, x: spu.Socket, iq: bool, *args):
+    """Instantiates `<base>_<dtype>_<iq|real>(*args)` with the number of frames of `x`."""
+    mdl = module_class(base, x, iq)(*args)
+    mdl.n_frames = n_frames(x)
+    return mdl
 
 
 def register(task) -> None:
