@@ -27,6 +27,7 @@ dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@develop
 [project.optional-dependencies]
 test = ["pytest", "scipy"]  # scipy: references of the tests only
 docs = [
+  "matplotlib",  # docs/figures.py
   "mkdocs",
   "mkdocs-material",
   "mkdocstrings[python]",

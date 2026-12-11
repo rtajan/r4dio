@@ -24,8 +24,12 @@ estimator is from the best possible:
 --8<-- "estimators.py:crb"
 ```
 
-The three estimators stay within 10 % of the bound from 5 dB on. At 0 dB, Mengali and
-Morelli gives a few outliers (differences of phases that wrap), which double its MSE.
+The three estimators stay within 10 % of the bound from 5 dB on. Below, each one meets its
+threshold: Mengali and Morelli, then Rife and Boorstyn, give outliers (a phase difference
+that wraps, a wrong peak of the periodogram) that multiply their MSE, while Luise and
+Reggiannini, whose range is narrow, degrades more slowly for this small offset.
+
+![MSE of the three frequency estimators and the Cramér-Rao bound, 32 pilots](../assets/frequency_crb.svg)
 
 ## Bias and spread of the SNR estimator
 
@@ -36,6 +40,11 @@ of 1000 QPSK symbols:
 ```python
 --8<-- "estimators.py:snr"
 ```
+
+![Error of snr_m2m4: median, bias and interval of 90 % of the estimates](../assets/snr_m2m4.svg)
+
+The figures of this page are measured by `docs/figures.py` with the same chains, over more
+points (it needs matplotlib, in the extra `docs`).
 
 ## Several threads
 
