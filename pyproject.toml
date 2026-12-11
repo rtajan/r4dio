@@ -25,6 +25,7 @@ license-files = [
 dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@develop", "numpy"]
 
 [project.optional-dependencies]
+audio = ["sounddevice"]  # r4.audio_out
 test = ["pytest", "scipy"]  # scipy: references of the tests only
 docs = [
   "matplotlib",  # docs/figures.py

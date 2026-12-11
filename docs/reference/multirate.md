@@ -12,3 +12,9 @@
 ::: r4dio.multirate.interpolate
 
 ::: r4dio.multirate.default_filter
+
+::: r4dio.multirate.cic_decimate
+
+::: r4dio.multirate.cic_interpolate
+
+::: r4dio.multirate.cic_response

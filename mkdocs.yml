@@ -12,6 +12,7 @@ nav:
       - Fourier transforms: guides/spectral.md
       - Radio front end: guides/radio.md
       - Synchronization: guides/sync.md
+      - Demodulation and front end: guides/receiver.md
       - OFDM: guides/ofdm.md
       - Channels and SNR: guides/channels.md
       - Measuring estimators: guides/stats.md
@@ -27,11 +28,15 @@ nav:
       - Sampling rate: reference/multirate.md
       - Oscillator and shift: reference/mixing.md
       - Gain: reference/gain.md
+      - Front-end corrections: reference/frontend.md
+      - Demodulators: reference/demod.md
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
       - Channels: reference/channels.md
       - Statistics: reference/monitor.md
       - Files: reference/io.md
+      - SigMF recordings: reference/sigmf.md
+      - Sound: reference/audio.md
       - Radio devices: reference/radio.md
   - Development: development.md
   - Credits: credits.md

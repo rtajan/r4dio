@@ -37,3 +37,18 @@ pip.exec()  # runs until the end of the file
 # --8<-- [end:pipeline]
 
 np.testing.assert_array_equal(np.fromfile("out2.cf32", dtype=np.complex64), out)
+
+# --8<-- [start:sigmf]
+# record as SigMF: the samples, plus a JSON file that says what they are
+with spu.sequence() as seq:
+    x = r4.source_file("rec.ci16", 250, "ci16")
+    r4.sigmf.sink_sigmf(x, "capture", fs=2.4e6, freq=433.92e6, datatype="ci16_le",
+                        description="a tone", meta={"core:hw": "simulated"})
+seq.exec()
+
+meta = r4.sigmf.read_meta("capture")  # capture.sigmf-meta
+print(meta["global"]["core:datatype"], meta["captures"][0]["core:frequency"])  # ci16_le 433920000.0
+y = r4.sigmf.source_sigmf("capture", 250)  # the datatype comes from the metadata
+print(y.numpy.view(np.complex64)[0, :2])  # [0.5+0.j 0.49899292+0.03140259j]
+# --8<-- [end:sigmf]
+np.testing.assert_allclose(y.numpy.view(np.complex64)[0], z[:250], atol=1e-4)

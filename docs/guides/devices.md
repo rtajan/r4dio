@@ -30,10 +30,12 @@ sample of the frame, as the device counts it.
 
 ## An FM receiver
 
-A broadcast FM receiver: the radio, the selection of the station, the FM discriminator (the
-phase step between two samples, $\arg(b[t]\, b^*[t-1])$) and the audio written to a WAV file.
-It runs with the simulator; with a real radio, set the device in the environment variable
-`R4DIO_DEVICE`.
+A broadcast FM receiver: the radio, the selection of the station, the FM demodulator with
+the de-emphasis ([`fm_demod`](../reference/demod.md#r4dio.demod.fm_demod)), and the sound
+on the sound card ([`audio_out`](../reference/audio.md#r4dio.audio.audio_out)). The radio
+is alone in the first stage of the pipeline, in its own thread, so that it keeps reading
+the device while the second stage computes. It runs with the simulator (silent); with a real
+radio, set the device in the environment variable `R4DIO_DEVICE`, and the sound plays.
 
 ```python
 --8<-- "fm_receiver.py:receiver"

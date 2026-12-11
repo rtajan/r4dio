@@ -39,6 +39,16 @@ ratio `up / down`, with a polyphase filter that computes only the products neede
 --8<-- "resampling.py:resample"
 ```
 
+For a large factor right after the radio, a CIC filter
+([`cic_decimate`](../reference/multirate.md#r4dio.multirate.cic_decimate)) decimates without
+multiplications; its passband droops and its rejection is limited near the band edge
+([`cic_response`](../reference/multirate.md#r4dio.multirate.cic_response)), so a short FIR
+after it finishes the job:
+
+```python
+--8<-- "cic.py:cic"
+```
+
 ## Gain
 
 [`normalize`](../reference/gain.md#r4dio.gain.normalize) scales each frame on its own;

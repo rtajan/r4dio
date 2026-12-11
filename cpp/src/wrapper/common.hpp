@@ -8,6 +8,7 @@
 #include <string>
 #include <type_traits>
 
+#include <pybind11/complex.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <streampu.hpp>
@@ -65,6 +66,7 @@ void wrap_sync(py::module_& m);
 void wrap_radio(py::module_& m);
 void wrap_ofdm(py::module_& m);
 void wrap_channel(py::module_& m);
+void wrap_receiver(py::module_& m);
 
 } // namespace wrapper
 } // namespace r4dio

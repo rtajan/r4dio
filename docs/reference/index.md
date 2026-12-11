@@ -15,13 +15,17 @@ import r4dio as r4
 - [Filters](filters.md): `fir`, `delay`, `pad`, `convolve`, `farrow`
 - [Fourier transforms](spectral.md): `fft`, `ifft`, `rfft`, `irfft`, `psd`
 - [Filter design](design.md): `r4.design.lowpass`, `rrc`, `rc`
-- [Sampling rate](multirate.md): `resample`, `decimate`, `interpolate`
+- [Sampling rate](multirate.md): `resample`, `decimate`, `interpolate`, `cic_decimate`, `cic_interpolate`, `r4.multirate.cic_response`
 - [Oscillator and shift](mixing.md): `nco`, `shift`
 - [Gain](gain.md): `normalize`, `agc`
+- [Front-end corrections](frontend.md): `dc_block`, `iq_balance`, `squelch`
+- [Demodulators](demod.md): `fm_demod`, `am_demod`, `fsk_demod`
 - [OFDM](ofdm.md): `ofdm_mod`, `ofdm_demod`, `ofdm_sync`, `r4.ofdm.preamble`, `r4.ofdm.channel_estimate`, `r4.ofdm.equalize`
 - [Channels](channels.md): `channel`, `snr_m2m4`
 - [Statistics](monitor.md): `stats`, `r4.monitor.Monitor`, `Summary`, `crb_frequency`
 - [Synchronization](sync.md): `detect`, `gardner`, `coarse_freq`, `pilot_sync`, `costas`
 - [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`, `select`
 - [Files](io.md): `source_file`, `sink_file`
+- [SigMF recordings](sigmf.md): `r4.sigmf.source_sigmf`, `sink_sigmf`, `read_meta`
+- [Sound](audio.md): `audio_out`
 - [Radio devices](radio.md): `radio_rx`, `radio_tx`, `r4.radio.drivers`

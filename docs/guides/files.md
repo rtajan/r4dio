@@ -48,3 +48,16 @@ stage of one thread. The pipeline also stops at the end of the file:
 - `offset` skips samples at the beginning of the file, at each reading;
 - `y.task.module.reset()` starts again from the beginning, and `is_done()` tells whether the
   file has been read.
+
+## SigMF recordings
+
+[SigMF](https://sigmf.org) stores the samples (`<name>.sigmf-data`) with a JSON file that
+says what they are (`<name>.sigmf-meta`): the datatype, the sampling rate, the center
+frequency, the hardware... [`sink_sigmf`](../reference/sigmf.md#r4dio.sigmf.sink_sigmf)
+writes both, [`source_sigmf`](../reference/sigmf.md#r4dio.sigmf.source_sigmf) reads the
+samples with the datatype of the metadata, and
+[`read_meta`](../reference/sigmf.md#r4dio.sigmf.read_meta) returns the metadata:
+
+```python
+--8<-- "files.py:sigmf"
+```

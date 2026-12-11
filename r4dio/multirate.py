@@ -159,3 +159,129 @@ def interpolate(x: spu.Socket, factor: int, h: Optional[Sequence[float]] = None,
         [[ 1.  1.  1. -1. -1. -1.]]
     """
     return resample(x, factor, 1, h, iq)
+
+
+def _cic(x: spu.Socket, factor: int, stages: int, delay: int, interpolate: bool, iq: Optional[bool]) -> spu.Socket:
+    iq = resolve_iq(x, iq)
+    for name, v in (("factor", factor), ("stages", stages), ("delay", delay)):
+        if int(v) != v or v < 1:
+            raise ValueError(f"'{name}' has to be an integer >= 1, got {v}.")
+    n = n_samples(x, iq)
+    if not interpolate and n % factor:
+        raise ValueError(f"the decimation factor {factor} has to divide the {n} samples of a frame.")
+    mdl = build("CIC", x, iq, n, int(factor), int(stages), int(delay), bool(interpolate))
+    register(mdl.filter)
+    return mdl.filter(x)
+
+
+def cic_decimate(x: spu.Socket, factor: int, stages: int = 3, delay: int = 1, iq: Optional[bool] = None) -> spu.Socket:
+    """Divides the sampling rate by `factor` with a cascaded integrator-comb (CIC) filter.
+
+    $$H(z) = \\left(\\frac{1}{RM}\\, \\frac{1 - z^{-RM}}{1 - z^{-1}}\\right)^N$$
+
+    the cascade of $N$ moving averages of $RM$ samples, then one sample out of $R$
+    ($y[m] = (h * x)[mR]$). Without multiplications in the filter, it suits large factors
+    (a first stage after the radio); its passband droops (see
+    [`cic_response`][r4dio.multirate.cic_response]), which a short FIR after it can
+    compensate.
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`.
+        factor: decimation factor $R \\geq 1$, dividing the number of samples per frame.
+        stages: number of stages $N \\geq 1$: the attenuation of the aliases grows with $N$.
+        delay: differential delay $M \\geq 1$ (1 or 2): the zeros of $H$ are at the multiples
+            of $1/(RM)$ cycles per sample.
+        iq: real/IQ mode of `x`, optional when known.
+
+    Returns:
+        The decimated signal, $N / R$ samples per frame, gain 1 at DC.
+
+    Raises:
+        ValueError: a parameter that is not an integer $\\geq 1$, a factor that does not
+            divide the frame, or unknown real/IQ mode.
+
+    Notes:
+        Module `CIC_<dtype>_<iq|real>`, task `filter`. The integrators and combs of a hardware
+        CIC (E. B. Hogenauer, 1981) wrap around in integer arithmetic; with floating-point
+        numbers they would drift, so each stage is a moving sum in double precision,
+        computed again exactly every $RM$ samples. Continuous across frames, not replicable;
+        `reset()` clears the memory.
+
+    Examples:
+        >>> x = r4.array(np.ones(64))
+        >>> print(r4.cic_decimate(x, 8, stages=2).numpy)  # rises over N R M samples, then 1
+        [[0.015625 0.671875 1.       1.       1.       1.       1.       1.      ]]
+    """
+    return _cic(x, factor, stages, delay, False, iq)
+
+
+def cic_interpolate(x: spu.Socket, factor: int, stages: int = 3, delay: int = 1, iq: Optional[bool] = None) -> spu.Socket:
+    """Multiplies the sampling rate by `factor` with a cascaded integrator-comb (CIC) filter.
+
+    $R - 1$ zeros after each sample, then the filter $H(z)$ of
+    [`cic_decimate`][r4dio.multirate.cic_decimate] times $R$ (gain 1 at DC).
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`.
+        factor: interpolation factor $R \\geq 1$.
+        stages: number of stages $N \\geq 1$.
+        delay: differential delay $M \\geq 1$.
+        iq: real/IQ mode of `x`, optional when known.
+
+    Returns:
+        The interpolated signal, $N R$ samples per frame.
+
+    Raises:
+        ValueError: a parameter that is not an integer $\\geq 1$, or unknown real/IQ mode.
+
+    Notes:
+        Module `CIC_<dtype>_<iq|real>`, task `filter`, as `cic_decimate`. With one stage it
+        holds each sample $R$ times (zero-order hold); with $N$ stages, a spline of degree
+        $N - 1$.
+
+    Examples:
+        >>> x = r4.array(np.array([1.0, -1.0]))
+        >>> print(r4.cic_interpolate(x, 3, stages=1).numpy)  # each sample held 3 times
+        [[ 1.  1.  1. -1. -1. -1.]]
+    """
+    return _cic(x, factor, stages, delay, True, iq)
+
+
+def cic_response(f, factor: int, stages: int = 3, delay: int = 1) -> np.ndarray:
+    """Magnitude of the frequency response of a CIC filter, normalized to 1 at DC.
+
+    $$|H(f)| = \\left|\\frac{\\sin(\\pi R M f)}{R M \\sin(\\pi f)}\\right|^N$$
+
+    with $f$ in cycles per sample at the high rate (the input of
+    [`cic_decimate`][r4dio.multirate.cic_decimate], the output of
+    [`cic_interpolate`][r4dio.multirate.cic_interpolate]).
+
+    Args:
+        f: frequencies in cycles per sample, a number or an array.
+        factor: rate change $R \\geq 1$.
+        stages: number of stages $N \\geq 1$.
+        delay: differential delay $M \\geq 1$.
+
+    Returns:
+        $|H(f)|$, an array of the shape of `f`.
+
+    Raises:
+        ValueError: a parameter that is not an integer $\\geq 1$.
+
+    Notes:
+        The droop in the passband, $|H(f)|$ for $f < 1/(2R)$, is what a compensation filter
+        inverts; the first aliases fall around the zeros at $k/(RM)$.
+
+    Examples:
+        >>> print(np.round(r4.multirate.cic_response([0.0, 1 / 16, 1 / 8], 8), 3))
+        [1.    0.263 0.   ]
+    """
+    for name, v in (("factor", factor), ("stages", stages), ("delay", delay)):
+        if int(v) != v or v < 1:
+            raise ValueError(f"'{name}' has to be an integer >= 1, got {v}.")
+    f = np.asarray(f, dtype=float)
+    D = factor * delay
+    num, den = np.sin(np.pi * D * f), D * np.sin(np.pi * f)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = np.where(np.abs(den) < 1e-15, 1.0, num / np.where(den == 0, 1, den))
+    return np.abs(r) ** stages
