@@ -12,9 +12,10 @@ text of each license is installed with the package metadata, in the folder
 | [nlohmann/json](https://github.com/nlohmann/json) | headers (through StreamPU) | MIT | `licenses/json/LICENSE.MIT` |
 | [rang](https://github.com/agauniyal/rang) | headers (through StreamPU) | Unlicense (public domain) | `licenses/rang/LICENSE` |
 | [pybind11](https://github.com/pybind/pybind11) | compiled in `r4dio/_cpp` | BSD-3-Clause | `licenses/pybind11/LICENSE` |
+| [pocketfft](https://github.com/mreineck/pocketfft) (C++) | compiled in `r4dio/_cpp`, copy in `lib/pocketfft/` | BSD-3-Clause | `licenses/pocketfft/LICENSE.md` |
 
 StreamPU, cpptrace and the headers come from the `streampu` package (pyStreamPU) that
-`r4dio` is built against; pybind11 comes from pip. Only their license texts are kept in the
+`r4dio` is built against; pybind11 comes from pip; pocketfft is copied in `lib/pocketfft/`. Only their license texts are kept in the
 folder `licenses/` of this repository.
 
 An optional FFTW3 backend (CMake option `R4DIO_FFTW`, not enabled in the wheels) would make

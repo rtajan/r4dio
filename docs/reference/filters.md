@@ -10,3 +10,5 @@
 ::: r4dio.filter.delay
 
 ::: r4dio.filter.pad
+
+::: r4dio.filter.convolve

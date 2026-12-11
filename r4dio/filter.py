@@ -1,4 +1,4 @@
-"""Filters of real or IQ signals: FIR, integer delay, padding.
+"""Filters of real or IQ signals: FIR, integer delay, padding, convolution.
 
 FIR and delay keep their memory from one frame to the next: a signal cut into frames is
 filtered as if it were one long signal, and `y.task.module.reset()` clears the memory.
@@ -13,7 +13,8 @@ from typing import Optional, Sequence
 import numpy as np
 import streampu as spu
 
-from ._factory import build, n_samples, register, resolve_iq
+from . import _cpp
+from ._factory import build, n_frames, n_samples, register, resolve_iq
 
 
 def fir(x: spu.Socket, h: Sequence[float], iq: Optional[bool] = None) -> spu.Socket:
@@ -130,3 +131,84 @@ def pad(x: spu.Socket, n_out: int, value: float = 0.0, iq: Optional[bool] = None
     mdl = build("Padding", x, iq, n, int(n_out), float(value))
     register(mdl.pad)
     return mdl.pad(x)
+
+
+def convolve(
+    a: spu.Socket,
+    b,
+    mode: str = "full",
+    iq_a: Optional[bool] = None,
+    iq_b: Optional[bool] = None,
+) -> spu.Socket:
+    """Convolution of each frame of a signal by another signal, or by fixed coefficients.
+
+    $$y[i] = \\sum_k a[i - k]\\, b[k]$$
+
+    Each frame is convolved alone, from zeros (no memory between frames), as
+    `numpy.convolve`; [`fir`][r4dio.filter.fir] filters a continuous signal instead. The
+    operands are real or IQ, and `b` may be a socket or a numpy array (complex or real) of
+    coefficients.
+
+    Args:
+        a: socket of $N$ samples per frame, `float32` or `float64`.
+        b: socket of $M$ samples per frame, same dtype and number of frames, or an array of
+            $M$ coefficients.
+        mode: part of the full convolution, as `numpy.convolve`: `"full"` ($N + M - 1$
+            samples), `"same"` ($\\max(N, M)$, centered) or `"valid"` ($\\max(N, M) - \\min(N, M) + 1$).
+        iq_a: real/IQ mode of `a`, optional when known (see `r4.as_iq`).
+        iq_b: real/IQ mode of the socket `b`, optional when known.
+
+    Returns:
+        A socket of the same dtype, IQ if one operand is IQ, real otherwise.
+
+    Raises:
+        ValueError: unknown mode or real/IQ mode, or empty `b`.
+        TypeError: operands of different dtypes.
+
+    Notes:
+        Module `Convolve_<dtype>_<iq|real>_<iq|real>`, task `convolve`, sockets `in0`, `in1`
+        and `out`; an array `b` is given by `r4.array`. Replicable. Direct computation, in
+        $O(NM)$.
+
+    Examples:
+        >>> a = r4.array(np.array([1.0, 2.0, 3.0]))
+        >>> print(r4.convolve(a, [1.0, 1.0]).numpy)
+        [[1. 3. 5. 3.]]
+        >>> print(r4.convolve(a, [1.0, 1.0], mode="valid").numpy)
+        [[3. 5.]]
+    """
+    from .signal import array  # noqa: PLC0415 (circular import)
+
+    iq_a = resolve_iq(a, iq_a)
+    dtype = a.dtype.name
+    if not isinstance(b, spu.Socket):
+        h = np.asarray(b)
+        if h.size == 0:
+            raise ValueError("'b' has to contain at least one coefficient.")
+        cplx = np.iscomplexobj(h)
+        np_dtype = {("float32", True): np.complex64, ("float64", True): np.complex128}.get((dtype, cplx), dtype)
+        rows = np.tile(h.ravel().astype(np_dtype), (n_frames(a), 1))
+        b = array(rows, n_frames=n_frames(a))
+        iq_b = cplx
+    iq_b = resolve_iq(b, iq_b)
+    if b.dtype.name != dtype:
+        raise TypeError(f"both operands have to be of the same dtype, got {dtype} and {b.dtype.name}.")
+    if n_frames(a) != n_frames(b):
+        raise ValueError(f"both operands have to have the same number of frames: {n_frames(a)} and {n_frames(b)}.")
+    n0, n1 = n_samples(a, iq_a), n_samples(b, iq_b)
+    full = n0 + n1 - 1
+    if mode == "full":
+        start, n_out = 0, full
+    elif mode == "same":
+        start, n_out = (min(n0, n1) - 1) // 2, max(n0, n1)
+    elif mode == "valid":
+        start, n_out = min(n0, n1) - 1, max(n0, n1) - min(n0, n1) + 1
+    else:
+        raise ValueError(f"unknown mode '{mode}', expected 'full', 'same' or 'valid'.")
+    if dtype not in ("float32", "float64"):
+        raise TypeError(f"R4DIO processes float32 or float64 samples, got {dtype}.")
+    cls = getattr(_cpp, f"Convolve_{dtype}_{'iq' if iq_a else 'real'}_{'iq' if iq_b else 'real'}")
+    mdl = cls(n0, n1, start, n_out)
+    mdl.n_frames = n_frames(a)
+    register(mdl.convolve)
+    return mdl.convolve(a, b)

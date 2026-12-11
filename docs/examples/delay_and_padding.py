@@ -20,3 +20,11 @@ print(y.numpy.view(np.complex64))  # [[1.+2.j 3.+4.j 0.+0.j]]
 # --8<-- [end:pad]
 
 np.testing.assert_array_equal(y.numpy.view(np.complex64), [[1 + 2j, 3 + 4j, 0]])
+
+# --8<-- [start:convolve]
+x = r4.array(np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]), n_frames=2)  # two frames
+y = r4.convolve(x, [1.0, 1.0])  # each frame alone, from zeros: N + M - 1 = 4 samples
+print(y.numpy)  # [[ 1.  3.  5.  3.] [ 4.  9. 11.  6.]]
+# --8<-- [end:convolve]
+
+np.testing.assert_array_equal(y.numpy, [[1, 3, 5, 3], [4, 9, 11, 6]])

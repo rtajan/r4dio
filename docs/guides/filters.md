@@ -24,6 +24,16 @@ the frame size:
 --8<-- "delay_and_padding.py:delay"
 ```
 
+## Convolving each frame
+
+[`convolve`](../reference/filters.md#r4dio.filter.convolve) convolves each frame alone,
+from zeros, as `numpy.convolve` (modes `full`, `same`, `valid`), by fixed coefficients or
+by another signal; unlike `fir`, it has no memory between frames:
+
+```python
+--8<-- "delay_and_padding.py:convolve"
+```
+
 ## Padding each frame
 
 [`pad`](../reference/filters.md#r4dio.filter.pad) lengthens each frame with a constant value, for instance

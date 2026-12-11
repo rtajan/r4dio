@@ -1,4 +1,5 @@
 #include "common.hpp"
+#include "r4dio/Module/Filter/Convolve.hpp"
 #include "r4dio/Module/Filter/Delay.hpp"
 #include "r4dio/Module/Filter/FIR.hpp"
 #include "r4dio/Module/Filter/Padding.hpp"
@@ -44,4 +45,25 @@ r4dio::wrapper::wrap_filter(py::module_& m)
           c.def_property_readonly("value", &M::get_value, "Value of the added reals.");
           def_block_properties<M>(c);
       });
+
+    auto convolve = [&m]<typename R, bool IQ_A, bool IQ_B>()
+    {
+        using M = r4dio::Convolve<R, IQ_A, IQ_B>;
+        const std::string name = std::string("Convolve_") + dtype_name<R>() + (IQ_A ? "_iq" : "_real") + (IQ_B ? "_iq" : "_real");
+        py::class_<M, spu::module::Stateful> c(m, name.c_str(), "Convolution of two signals, frame by frame.");
+        c.def(py::init<const size_t, const size_t, const size_t, const size_t>(), "n0"_a, "n1"_a, "start"_a, "n_out"_a);
+        c.def_property_readonly("n0", &M::get_n0)
+          .def_property_readonly("n1", &M::get_n1)
+          .def_property_readonly("start", &M::get_start)
+          .def_property_readonly("n_out", &M::get_n_out)
+          .def_property_readonly_static("iq_out", [](py::object) { return M::iq_out; });
+    };
+    convolve.template operator()<float, false, false>();
+    convolve.template operator()<float, false, true>();
+    convolve.template operator()<float, true, false>();
+    convolve.template operator()<float, true, true>();
+    convolve.template operator()<double, false, false>();
+    convolve.template operator()<double, false, true>();
+    convolve.template operator()<double, true, false>();
+    convolve.template operator()<double, true, true>();
 }

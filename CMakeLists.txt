@@ -30,6 +30,8 @@ message(STATUS "r4dio: StreamPU ${streampu_VERSION}")
 file(GLOB_RECURSE R4DIO_WRAPPER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/cpp/src/*.cpp")
 pybind11_add_module(_cpp MODULE ${R4DIO_WRAPPER_SOURCES})
 target_include_directories(_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
+target_include_directories(_cpp SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/pocketfft)
+target_compile_definitions(_cpp PRIVATE POCKETFFT_NO_MULTITHREADING)
 target_link_libraries(_cpp PRIVATE spu::spu-static-lib)
 
 if(Julia_FOUND AND JULIA_LIBRARY)

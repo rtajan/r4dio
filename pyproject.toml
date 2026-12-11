@@ -9,7 +9,7 @@ description = "R4DIO: Real-time Accelerated DSP and I/Q Operations, signal proce
 readme = "README.md"
 requires-python = ">=3.10"
 # The wheels also contain third-party code: StreamPU, cpptrace and nlohmann/json (MIT),
-# pybind11 (BSD-3-Clause) and rang (Unlicense), see THIRD_PARTY_NOTICES.md
+# pybind11 and pocketfft (BSD-3-Clause) and rang (Unlicense), see THIRD_PARTY_NOTICES.md
 license = "MIT AND BSD-3-Clause AND Unlicense"
 license-files = [
   "LICENSE",
@@ -19,6 +19,7 @@ license-files = [
   "licenses/json/LICENSE.MIT",
   "licenses/rang/LICENSE",
   "licenses/pybind11/LICENSE",
+  "licenses/pocketfft/LICENSE.md",
 ]
 dependencies = ["streampu", "numpy"]
 

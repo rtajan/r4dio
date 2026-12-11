@@ -9,12 +9,14 @@ nav:
   - How-to guides:
       - Filters: guides/filters.md
       - Operations: guides/operations.md
+      - Fourier transforms: guides/spectral.md
       - Files of samples: guides/files.md
   - API reference:
       - reference/index.md
       - Signals: reference/signals.md
       - Filters: reference/filters.md
       - Operations: reference/operations.md
+      - Fourier transforms: reference/spectral.md
       - Files: reference/io.md
   - Development: development.md
 
