@@ -13,6 +13,7 @@ co-authors of the commits that brought each module.
 | `design.rrc` | `Filter_RRC` of dvbs2 and qpsk | Mathieu Léonardon, Romain Tajan |
 | `shift`, `nco` | `Multiplier_sine` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
+| `radio_rx`, `radio_tx` | `Radio` and `Radio_USRP` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
 | `delay`, `pad`, `abs2`, element-wise operations, `normalize`, `agc`, `detect` | adsb, qpsk, dvbrcs2, dvbs2 | Romain Tajan |
 

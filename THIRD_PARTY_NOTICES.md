@@ -20,3 +20,14 @@ folder `licenses/` of this repository.
 
 An optional FFTW3 backend (CMake option `R4DIO_FFTW`, not enabled in the wheels) would make
 the resulting binary subject to the GPL (FFTW is GPL v2 or later, or commercially licensed by MIT).
+
+## Radio drivers
+
+The radio drivers link to libraries installed on the system; they are not copied in the
+package:
+
+- [SoapySDR](https://github.com/pothosware/SoapySDR) (Boost Software License 1.0) is
+  linked dynamically when CMake finds it (option `R4DIO_SOAPYSDR`, on by default). A wheel
+  that bundles `libSoapySDR` (e.g. with `delocate` or `auditwheel`) has to carry its license.
+- [UHD](https://github.com/EttusResearch/uhd) (GPLv3) is linked only with the CMake option
+  `R4DIO_UHD` (off by default). A build with this option is distributed under the GPLv3.

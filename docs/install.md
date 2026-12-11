@@ -14,6 +14,24 @@ that it will run with, not against another copy downloaded for the build.
 
 A C++20 compiler and CMake are needed.
 
+## Radio drivers
+
+The driver `sim` (simulated radio) is always there. The others depend on the libraries
+found when R4DIO is built:
+
+| Driver | Library | CMake option | License of the build |
+|--------|---------|--------------|----------------------|
+| SoapySDR modules (`rtlsdr`, `hackrf`, `plutosdr`, `lime`, `uhd`...) | SoapySDR and its modules | `R4DIO_SOAPYSDR`, on when SoapySDR is found | MIT |
+| `uhd`, native driver of the USRP | UHD 4 | `R4DIO_UHD`, off | GPLv3 |
+
+```bash
+.venv/bin/pip install --no-build-isolation -C cmake.define.R4DIO_UHD=ON .  # native UHD
+```
+
+`r4.radio.drivers()` lists the drivers of the installed build. The SoapySDR modules are
+found at run time: installing one (e.g. `SoapyRTLSDR`) needs no new build of R4DIO. With the
+native UHD driver, `driver=uhd` goes to UHD directly, without SoapySDR.
+
 ## Checking the installation
 
 ```bash

@@ -34,6 +34,28 @@ target_include_directories(_cpp SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/p
 target_compile_definitions(_cpp PRIVATE POCKETFFT_NO_MULTITHREADING)
 target_link_libraries(_cpp PRIVATE spu::spu-static-lib)
 
+# Radio drivers. SoapySDR (Boost Software License) is used when found; UHD (GPLv3) only on
+# request: a build linked with UHD is distributed under the GPLv3.
+option(R4DIO_SOAPYSDR "Radio driver through SoapySDR, when found" ON)
+option(R4DIO_UHD "Native UHD driver of the USRP (makes the build GPLv3)" OFF)
+if(R4DIO_SOAPYSDR)
+    find_package(SoapySDR CONFIG QUIET)
+    if(SoapySDR_FOUND)
+        message(STATUS "r4dio: SoapySDR ${SoapySDR_VERSION} driver")
+        target_compile_definitions(_cpp PRIVATE R4DIO_LINK_SOAPYSDR)
+        target_link_libraries(_cpp PRIVATE SoapySDR)
+    else()
+        message(STATUS "r4dio: SoapySDR not found, no SoapySDR driver")
+    endif()
+endif()
+if(R4DIO_UHD)
+    find_package(UHD 4.0 REQUIRED)
+    message(STATUS "r4dio: native UHD ${UHD_VERSION} driver (GPLv3 build)")
+    target_compile_definitions(_cpp PRIVATE R4DIO_LINK_UHD)
+    target_include_directories(_cpp SYSTEM PRIVATE ${UHD_INCLUDE_DIRS})
+    target_link_libraries(_cpp PRIVATE ${UHD_LIBRARIES})
+endif()
+
 if(Julia_FOUND AND JULIA_LIBRARY)
     get_filename_component(JULIA_LIBRARY_DIR "${JULIA_LIBRARY}" DIRECTORY)
     set_property(TARGET _cpp APPEND PROPERTY BUILD_RPATH "${JULIA_LIBRARY_DIR}")

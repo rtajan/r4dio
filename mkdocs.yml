@@ -13,6 +13,7 @@ nav:
       - Radio front end: guides/radio.md
       - Synchronization: guides/sync.md
       - Files of samples: guides/files.md
+      - Radio devices: guides/devices.md
   - API reference:
       - reference/index.md
       - Signals: reference/signals.md
@@ -25,6 +26,7 @@ nav:
       - Gain: reference/gain.md
       - Synchronization: reference/sync.md
       - Files: reference/io.md
+      - Radio devices: reference/radio.md
   - Development: development.md
   - Credits: credits.md
 

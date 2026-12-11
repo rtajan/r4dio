@@ -21,3 +21,4 @@ import r4dio as r4
 - [Synchronization](sync.md): `detect`, `gardner`, `coarse_freq`, `pilot_sync`, `costas`
 - [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`
 - [Files](io.md): `source_file`, `sink_file`
+- [Radio devices](radio.md): `radio_rx`, `radio_tx`, `r4.radio.drivers`
