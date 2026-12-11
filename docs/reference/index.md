@@ -13,5 +13,5 @@ import r4dio as r4
 
 - [Signals](signals.md): `array`, `as_iq`, `as_real`, `is_iq`
 - [Filters](filters.md): `fir`, `delay`, `pad`
-- [Operations](operations.md): `abs2`
+- [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`
 - [Files](io.md): `source_file`, `sink_file`

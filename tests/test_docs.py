@@ -58,7 +58,8 @@ def test_public_function_is_documented(func):
     for section in ("Args:", "Returns:", "Raises:", "Notes:", "Examples:"):
         assert section in doc, f"{func.__name__}: no '{section}' section"
     entry = f"::: {func.__module__}.{func.__name__}"
-    assert any(entry in p.read_text() for p in (DOCS / "reference").glob("*.md")), f"'{entry}' missing"
+    lines = {line.strip() for p in (DOCS / "reference").glob("*.md") for line in p.read_text().splitlines()}
+    assert entry in lines, f"'{entry}' missing"
 
 
 def test_every_example_is_shown():
