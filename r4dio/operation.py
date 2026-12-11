@@ -8,8 +8,9 @@ take a real signal see it as complex numbers of null imaginary part, as numpy do
 from __future__ import annotations
 
 import numbers
-from typing import Optional, Union
+from typing import Optional, Sequence, Union
 
+import numpy as np
 import streampu as spu
 
 from . import _cpp
@@ -477,3 +478,52 @@ def mul_conj(a: spu.Socket, b: Operand, iq_a: Optional[bool] = None, iq_b: Optio
     if _is_constant(b):
         return _mul_const(a, complex(b).conjugate(), iq_a)
     return _binary("Mul_conj", "mul_conj", a, b, iq_a, iq_b)
+
+
+def select(x: spu.Socket, indices: Sequence[int], iq: Optional[bool] = None) -> spu.Socket:
+    """Chooses samples of each frame by their indices.
+
+    $$y[i] = x[c_i]$$
+
+    for the indices $c_i$ in `indices`, in this order (repeated or not); e.g. the data of an
+    OFDM grid without its pilots, or a part of a frame.
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`.
+        indices: indices of samples in the frame, negative ones counting from the end;
+            or a boolean array of the frame length, `True` at the samples to keep.
+        iq: `True` if `x` holds interleaved I/Q samples, `False` if it is real. Optional
+            when `x` comes from an R4DIO module or is marked (`r4.as_iq`, `r4.array`).
+
+    Returns:
+        A socket of the same mode and dtype, of `len(indices)` samples (or the number of
+        `True`) per frame.
+
+    Raises:
+        ValueError: no index, or an index out of the frame.
+
+    Notes:
+        Module `Select_<dtype>_<iq|real>`, task `select`. Replicable.
+
+    Examples:
+        >>> x = r4.array(np.array([10, 11, 12, 13], dtype=np.float32))
+        >>> print(r4.select(x, [3, 0, -1]).numpy)
+        [[13. 10. 13.]]
+        >>> print(r4.select(x, [False, True, True, False]).numpy)
+        [[11. 12.]]
+    """
+    iq = resolve_iq(x, iq)
+    n = n_samples(x, iq)
+    idx = np.asarray(indices)
+    if idx.dtype == bool:
+        if idx.shape != (n,):
+            raise ValueError(f"a boolean selection has to be of the frame length ({n}).")
+        idx = np.flatnonzero(idx)
+    idx = idx.astype(np.int64).ravel()
+    if idx.size == 0:
+        raise ValueError("at least one index is needed.")
+    if np.any(idx >= n) or np.any(idx < -n):
+        raise ValueError(f"index out of the frame of {n} samples.")
+    mdl = build("Select", x, iq, n, [int(i) for i in idx % n])
+    register(mdl.select)
+    return mdl.select(x)

@@ -18,4 +18,5 @@ PYBIND11_MODULE(_cpp, m)
     r4dio::wrapper::wrap_mixing(m);
     r4dio::wrapper::wrap_sync(m);
     r4dio::wrapper::wrap_radio(m);
+    r4dio::wrapper::wrap_ofdm(m);
 }

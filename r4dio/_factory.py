@@ -18,14 +18,17 @@ def producer_iq(x: spu.Socket) -> Optional[bool]:
     """Return whether `x` holds an IQ signal, when the module that produces it tells.
 
     Sockets produced by an R4DIO module know whether they are real or IQ (attribute `iq_out`
-    of the module). For any other socket (spu.array, StreamPU operators...) the answer is
+    of the module for its socket `out`; its other output sockets are real). For any other socket (spu.array, StreamPU operators...) the answer is
     unknown and `None` is returned.
     """
     try:
         mdl = x.task.module
     except Exception:  # socket without task
         return None
-    return getattr(type(mdl), "iq_out", None)
+    iq = getattr(type(mdl), "iq_out", None)
+    if iq is not None and x.name != "out":
+        return False  # the auxiliary outputs of R4DIO modules (estimates, counters) are real
+    return iq
 
 
 def known_iq(x: spu.Socket) -> Optional[bool]:

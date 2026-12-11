@@ -15,8 +15,11 @@ co-authors of the commits that brought each module.
 | `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
 | `radio_rx`, `radio_tx` | `Radio` and `Radio_USRP` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
+| `ofdm_mod`, `ofdm_demod` | `OFDM_Modulater` of pyaf (5G chain) | Joachim Rosseel, Afaf Alaoui Mrani |
+| `ofdm_sync`, `channel_estimate`, `equalize` | `OFDM_Synchronizer` and `OFDM_Equalizer` of pyaf | Joachim Rosseel |
+| `psd` | `Spectrum` of pyaf | Romain Tajan |
 | `delay`, `pad`, `abs2`, element-wise operations, `normalize`, `agc`, `detect` | adsb, qpsk, dvbrcs2, dvbs2 | Romain Tajan |
 
 The other modules (`fft`, `convolve`, `coarse_freq`, `costas`, `design.lowpass`,
-`design.rc`) are new. Third-party code compiled in R4DIO is listed in
+`design.rc`, `select`, `ofdm.preamble`) are new. Third-party code compiled in R4DIO is listed in
 `THIRD_PARTY_NOTICES.md`.

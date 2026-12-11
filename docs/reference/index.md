@@ -13,12 +13,13 @@ import r4dio as r4
 
 - [Signals](signals.md): `array`, `as_iq`, `as_real`, `is_iq`
 - [Filters](filters.md): `fir`, `delay`, `pad`, `convolve`, `farrow`
-- [Fourier transforms](spectral.md): `fft`, `ifft`, `rfft`, `irfft`
+- [Fourier transforms](spectral.md): `fft`, `ifft`, `rfft`, `irfft`, `psd`
 - [Filter design](design.md): `r4.design.lowpass`, `rrc`, `rc`
 - [Sampling rate](multirate.md): `resample`, `decimate`, `interpolate`
 - [Oscillator and shift](mixing.md): `nco`, `shift`
 - [Gain](gain.md): `normalize`, `agc`
+- [OFDM](ofdm.md): `ofdm_mod`, `ofdm_demod`, `ofdm_sync`, `r4.ofdm.preamble`, `r4.ofdm.channel_estimate`, `r4.ofdm.equalize`
 - [Synchronization](sync.md): `detect`, `gardner`, `coarse_freq`, `pilot_sync`, `costas`
-- [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`
+- [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`, `select`
 - [Files](io.md): `source_file`, `sink_file`
 - [Radio devices](radio.md): `radio_rx`, `radio_tx`, `r4.radio.drivers`

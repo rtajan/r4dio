@@ -12,3 +12,5 @@
 ::: r4dio.spectral.rfft
 
 ::: r4dio.spectral.irfft
+
+::: r4dio.spectral.psd

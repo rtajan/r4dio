@@ -12,6 +12,7 @@ nav:
       - Fourier transforms: guides/spectral.md
       - Radio front end: guides/radio.md
       - Synchronization: guides/sync.md
+      - OFDM: guides/ofdm.md
       - Files of samples: guides/files.md
       - Radio devices: guides/devices.md
   - API reference:
@@ -25,6 +26,7 @@ nav:
       - Oscillator and shift: reference/mixing.md
       - Gain: reference/gain.md
       - Synchronization: reference/sync.md
+      - OFDM: reference/ofdm.md
       - Files: reference/io.md
       - Radio devices: reference/radio.md
   - Development: development.md

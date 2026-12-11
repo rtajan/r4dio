@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from typing import Optional
 
+import numpy as np
 import streampu as spu
 
 from . import _cpp
@@ -179,3 +180,84 @@ def irfft(x: spu.Socket, n: Optional[int] = None, norm: Optional[str] = None) ->
     mdl.n_frames = n_frames(x)
     register(mdl.irfft)
     return mdl.irfft(x)
+
+
+def _window(name, n: int) -> list:
+    if isinstance(name, str):
+        t = np.arange(n)
+        if name in ("hann", "hanning"):
+            return list(0.5 - 0.5 * np.cos(2 * np.pi * t / n))  # periodic, as scipy.signal.get_window
+        if name in ("rect", "boxcar", "rectangular"):
+            return [1.0] * n
+        if name == "hamming":
+            return list(0.54 - 0.46 * np.cos(2 * np.pi * t / n))
+        if name == "blackman":
+            return list(0.42 - 0.5 * np.cos(2 * np.pi * t / n) + 0.08 * np.cos(4 * np.pi * t / n))
+        raise ValueError(f"unknown window '{name}', expected 'hann', 'hamming', 'blackman', 'rect' or an array.")
+    w = np.asarray(name, dtype=float).ravel()
+    if w.size != n:
+        raise ValueError(f"the window has {w.size} values, 'n_fft' = {n}.")
+    return list(w)
+
+
+def psd(
+    x: spu.Socket,
+    n_fft: int,
+    window="hann",
+    alpha: float = 1.0,
+    iq: Optional[bool] = None,
+) -> spu.Socket:
+    """Power spectral density of each frame (Welch's method), averaged from frame to frame.
+
+    A frame of $n$ samples is cut in $S = n / N$ segments of $N$ = `n_fft` samples, each
+    multiplied by the window $w$:
+
+    $$P[k] = \\frac{1}{S \\sum_t w[t]^2} \\sum_{s=0}^{S-1} |X_s[k]|^2$$
+
+    the density per unit of normalized frequency ($f_s = 1$), as `scipy.signal.welch`
+    without overlap: a white noise of power $\\sigma^2$ gives $P[k] = \\sigma^2$ (IQ). The
+    average over the frames is exponential: $\\bar{P} \\leftarrow \\bar{P} + \\alpha (P -
+    \\bar{P})$, the first frame setting it.
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`; $n$ a multiple of $N$.
+        n_fft: number $N$ of bins (size of the FFT).
+        window: `"hann"` (periodic), `"hamming"`, `"blackman"`, `"rect"`, or an array of
+            $N$ values.
+        alpha: weight of the new frame in the average, in (0, 1]; 1: each frame alone.
+        iq: `True` if `x` holds interleaved I/Q samples, `False` if it is real. Optional
+            when `x` comes from an R4DIO module or is marked (`r4.as_iq`, `r4.array`).
+
+    Returns:
+        A real socket: for an IQ input, the $N$ bins from $-f_s/2$ to $f_s/2$ (the negative
+        frequencies first, as `numpy.fft.fftshift`); for a real input, the $N/2 + 1$ bins
+        of the positive frequencies, doubled except at $0$ and $f_s/2$ (one-sided).
+
+    Raises:
+        ValueError: frame not a multiple of `n_fft`, unknown window or wrong length, null
+            window, `alpha` out of (0, 1].
+
+    Notes:
+        Module `PSD_<dtype>_<iq|real>`, task `psd`; `y.task.module.reset()` forgets the
+        average. Replicable only if `alpha` = 1. Bin $b$ of an IQ input is the frequency $(b - \\lfloor N/2 \\rfloor) f_s / N$.
+
+    Examples:
+        >>> t = np.arange(4096)
+        >>> x = r4.array(np.exp(2j * np.pi * 0.125 * t).astype(np.complex64))
+        >>> p = r4.psd(x, 64).numpy[0]
+        >>> print(len(p), int(np.argmax(p)) - 32, round(float(p.sum() / 64), 3))  # bin 8 = 0.125, power 1
+        64 8 1.0
+    """
+    iq = resolve_iq(x, iq)
+    n = n_samples(x, iq)
+    if n_fft < 1 or n % n_fft:
+        raise ValueError(f"a frame of {n} samples is not a whole number of segments of {n_fft} samples.")
+    if not 0 < alpha <= 1:
+        raise ValueError(f"'alpha' has to be in (0, 1], got {alpha}.")
+    w = _window(window, int(n_fft))
+    if not any(w):
+        raise ValueError("the window is null.")
+    mdl = getattr(_cpp, f"PSD_{_float_dtype(x)}_{'iq' if iq else 'real'}")(n, int(n_fft), w, float(alpha))
+    mdl.n_frames = n_frames(x)
+    register(mdl.psd)
+    return mdl.psd(x)

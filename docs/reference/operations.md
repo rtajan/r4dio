@@ -34,3 +34,5 @@
 ::: r4dio.operation.div
 
 ::: r4dio.operation.mul_conj
+
+::: r4dio.operation.select
