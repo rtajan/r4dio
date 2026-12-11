@@ -1,0 +1,74 @@
+site_name: R4DIO
+site_description: Real-time Accelerated DSP and I/Q Operations, signal processing and SDR modules for StreamPU
+# site_url and repo_url: to set once the repository is published
+
+nav:
+  - Home: index.md
+  - Installation: install.md
+  - Concepts: concepts.md
+  - How-to guides:
+      - Filters: guides/filters.md
+      - Operations: guides/operations.md
+  - API reference:
+      - reference/index.md
+      - Signals: reference/signals.md
+      - Filters: reference/filters.md
+      - Operations: reference/operations.md
+  - Development: development.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            # Read the Python sources, never import the compiled extension
+            allow_inspection: false
+            docstring_style: google
+            show_root_heading: true
+            show_root_full_path: false
+            show_symbol_type_heading: true
+            show_source: false
+            separate_signature: true
+            show_signature_annotations: true
+            members_order: source
+            heading_level: 3
+            filters: ["!^_"]
+            show_if_no_docstring: false
+
+theme:
+  name: material
+  features:
+    - content.code.annotate
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.indexes
+    - navigation.sections
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight:
+      use_pygments: true
+      anchor_linenums: true
+      line_spans: __span
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["docs/examples"]
+      check_paths: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+  - toc:
+      permalink: true
+      toc_depth: 3
+      title: Contents
+
+extra_javascript:
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js

@@ -1,0 +1,16 @@
+# API reference
+
+Every function takes an input socket and returns an output socket; the module it builds is
+reachable from the output, `y.task.module` (for `reset()`, for instance).
+
+The examples of this reference run as written, with:
+
+```python
+import numpy as np
+import streampu as spu
+import r4dio as r4
+```
+
+- [Signals](signals.md): `array`, `as_iq`, `as_real`, `is_iq`
+- [Filters](filters.md): `fir`, `delay`, `pad`
+- [Operations](operations.md): `abs2`

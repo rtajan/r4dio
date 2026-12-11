@@ -6,7 +6,7 @@ software-defined radio modules for [StreamPU](https://github.com/aff3ct/streampu
 Signals are real (one value per sample) or IQ (interleaved I, Q values per sample) in
 `float32` or `float64` sockets; StreamPU itself is not modified.
 
-Work in progress (step 2: package skeleton).
+Work in progress. Documentation: `docs/` (MkDocs), `mkdocs serve` after `pip install ".[docs]"`.
 
 ## Install (development)
 

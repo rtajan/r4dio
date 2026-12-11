@@ -24,6 +24,12 @@ dependencies = ["streampu", "numpy"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+docs = [
+  "mkdocs",
+  "mkdocs-material",
+  "mkdocstrings[python]",
+  "pymdown-extensions<12",  # 12.x breaks mkdocstrings 1.0, as in pyStreamPU
+]
 
 [tool.scikit-build]
 build-dir = "build/{wheel_tag}"
