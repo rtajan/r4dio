@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "r4dio/Module/Block/Block.hpp"
+#include "r4dio/Tools/Live_value.hpp"
 
 namespace r4dio
 {
@@ -41,7 +42,8 @@ class OFDM_sync : public Block<R, true, true>
 {
   protected:
     const size_t n, n_fft, n_cp;
-    const R threshold, alpha;
+    Live_value<R> threshold; // can be changed while the sequence runs
+    const R alpha;
     const bool correct;
     std::vector<std::complex<R>> buf; // previous frame, then current one
     std::vector<double> metric;       // M(d) for d in [0, n + n_cp]
@@ -85,7 +87,8 @@ class OFDM_sync : public Block<R, true, true>
 
     size_t get_n_fft() const { return this->n_fft; }
     size_t get_n_cp() const { return this->n_cp; }
-    R get_threshold() const { return this->threshold; }
+    R get_threshold() const { return this->threshold.load(); }
+    void set_threshold(const R threshold) { this->threshold.store(threshold); }
     R get_alpha() const { return this->alpha; }
     bool get_correct() const { return this->correct; }
     double get_nu() const { return this->nu; }
@@ -96,6 +99,7 @@ class OFDM_sync : public Block<R, true, true>
     {
         const auto* x = reinterpret_cast<const std::complex<R>*>(in);
         auto* y = reinterpret_cast<std::complex<R>*>(out);
+        const R threshold = this->threshold.load(); // read once per frame
         auto& b = this->buf;
         std::copy(b.begin() + this->n, b.end(), b.begin()); // current -> previous
         std::copy(x, x + this->n, b.begin() + this->n);
@@ -142,7 +146,7 @@ class OFDM_sync : public Block<R, true, true>
             s += this->metric[d + this->n_cp + 1 < D ? d + this->n_cp + 1 : D - 1] - this->metric[d];
         }
         best /= double(this->n_cp + 1);
-        if (best < this->threshold)
+        if (best < threshold)
         {
             this->n_skipped++;
             this->aux[1][0] = R(best);
@@ -162,7 +166,7 @@ class OFDM_sync : public Block<R, true, true>
         start = centre >= this->n_cp / 2 ? centre - this->n_cp / 2 : 0;
         if (start >= this->n) // the plateau starts in the current frame: the preamble of the next one
         {
-            if (this->threshold > 0)
+            if (threshold > 0)
             {
                 this->n_skipped++;
                 this->aux[1][0] = R(0);

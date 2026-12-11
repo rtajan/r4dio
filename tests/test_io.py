@@ -174,3 +174,19 @@ def test_errors(tmp_path):
     x = r4.source_file(tmp_path / "s", 2, "f32")
     with pytest.raises(ValueError, match="does not match a real signal"):
         r4.sink_file(x, tmp_path / "o", "cf32")
+
+
+def test_sink_immediate_mode_does_not_write_a_chain_that_has_not_run(tmp_path):
+    """A radio does not run when it is created: in immediate mode, the sink does not write the
+    zeros of its chain as a first frame; a chain that has run is written, as before."""
+    assert spu.Task.call_auto_exec
+    y = r4.radio_rx("driver=sim,tone=1e5", 4, rate=1e6, max_frames=3)
+    sink = r4.sink_file(r4.abs2(y), tmp_path / "r.f32")
+    spu.Sequence(y.task, sink, 1).exec()
+    got = np.fromfile(tmp_path / "r.f32", np.float32)
+    assert got.size == 12 and np.all(got > 0)
+
+    np.arange(8, dtype=np.float32).tofile(tmp_path / "s.f32")
+    x = r4.source_file(tmp_path / "s.f32", 4, "f32")
+    r4.sink_file(r4.mul(x, x), tmp_path / "o.f32")
+    assert np.fromfile(tmp_path / "o.f32", np.float32).size == 4

@@ -262,6 +262,41 @@ def test_channel_estimate_bad_arguments():
         r4.ofdm.channel_estimate(y, 8, [0, 1, 2], mask, [1])
 
 
+def test_sync_threshold_can_change_while_running(tmp_path):
+    """`threshold` changed between frames applies from the next frame, in a running sequence."""
+    n_fft, n_cp, n = 32, 8, 200
+    frames, rx = make_frames(n_fft, n_cp, n, 6, 5, 0.0)
+    rx[3 * n : 4 * n] = 0.05 * qpsk(n)  # frame 3: noise only
+    path = tmp_path / "rx.cf32"
+    rx.astype(np.complex64).tofile(path)
+    spu.Task.call_auto_exec = False
+    try:
+        x = r4.source_file(path, n)
+        y = r4.ofdm_sync(x, n_fft, n_cp, threshold=0.8)
+        seq = spu.Sequence(x.task, y.task, 1)
+        m = y.task.module
+        seq.exec_n_times(3)  # executions 0 (empty memory: skipped), 1, 2
+        m.threshold = 0.0  # never skip from now on
+        seq.exec_n_times(2)  # execution 3 (no preamble) is not skipped
+    finally:
+        spu.Task.call_auto_exec = True
+    assert m.n_skipped == 1 and m.threshold == 0.0
+
+
+def test_equalize_noise_can_change():
+    yv = qpsk(16)
+    hv = rng.normal(size=16) + 1j * rng.normal(size=16)
+    y = r4.array((yv * hv).astype(np.complex128))
+    h = r4.array(hv.astype(np.complex128))
+    e = r4.ofdm.equalize(y, h)
+    e.task.module.noise = 0.1
+    e.task.exec()
+    np.testing.assert_allclose(cplx(e, np.complex128)[0], yv * hv * np.conj(hv) / (np.abs(hv) ** 2 + 0.1), atol=1e-12)
+    with pytest.raises(Exception, match="positive or null"):
+        e.task.module.noise = -1.0
+    assert e.task.module.noise == pytest.approx(0.1)
+
+
 def test_equalize():
     yv = qpsk(16)
     hv = rng.normal(size=16) + 1j * rng.normal(size=16)

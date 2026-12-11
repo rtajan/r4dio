@@ -8,7 +8,7 @@ import numpy as np
 import streampu as spu
 
 from . import _cpp
-from ._factory import module_class, n_frames, n_samples, register, resolve_iq
+from ._factory import module_class, n_frames, n_samples, register, resolve_iq, upstream_ran
 
 #: File formats: name -> (type of one real, IQ). An IQ file stores I then Q for each sample.
 FORMATS = {
@@ -146,6 +146,9 @@ def sink_file(
     Notes:
         Module `Sink_File_<dtype>_<iq|real>`, tasks `send` (socket `in`) and `send_count`
         (sockets `in` and `count`). Not replicable (the frames are written in order).
+        In immediate mode (`streampu.Task.call_auto_exec`), the sink writes the frame
+        computed when it is created only if every task before it has run: a chain fed by
+        a source that does not run when it is created (a radio) starts empty.
 
     Examples:
         >>> x = r4.array(np.array([0.5 - 0.25j, 1.0 + 0.0j], dtype=np.complex64))
@@ -163,10 +166,11 @@ def sink_file(
         raise ValueError(f"the format '{fmt}' does not match {kind} signal.")
     mdl = module_class("Sink_File", x, iq)(n_samples(x, iq), str(path), real_fmt)
     mdl.n_frames = n_frames(x)
+    run = upstream_ran(x)  # immediate mode: do not write the zeros of a chain that has not run
     if count is None:
         register(mdl.send)
-        mdl.send(x)
+        mdl.send(x, auto_exec=run)
         return mdl.send
     register(mdl.send_count)
-    mdl.send_count(x, count)
+    mdl.send_count(x, count, auto_exec=run)
     return mdl.send_count

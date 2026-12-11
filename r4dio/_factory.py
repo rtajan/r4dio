@@ -105,3 +105,35 @@ def register(task, called: bool = True) -> None:
         spu._context_manager.store_module(task.module)
     else:
         spu._context_manager.store_task(task)
+
+
+# Sources that do not run when they are created, even in immediate mode (a radio would start
+# streaming): names of their modules.
+DEFERRED_SOURCES = ("Radio_rx",)
+
+
+def upstream_ran(x: spu.Socket, limit: int = 10_000) -> bool:
+    """False if a source before `x` (through the bound inputs) has not run yet because it
+    does not run when it is created (`DEFERRED_SOURCES`: a radio).
+
+    In immediate mode (`streampu.Task.call_auto_exec`), a sink checks this before running at
+    its creation: such a source leaves zeros in the chain, which the sink would otherwise
+    write as a first frame.
+    """
+    stack, seen = [x.task], set()
+    while stack and len(seen) < limit:
+        t = stack.pop()
+        key = (id(t.module), t.name)
+        if key in seen:
+            continue
+        seen.add(key)
+        if t.n_calls == 0 and t.module.name in DEFERRED_SOURCES:
+            return False
+        for s in t.sockets:
+            if str(s.direction).split(".")[-1] not in ("IN", "FWD"):
+                continue
+            try:
+                stack.append(s.get_bound_socket().task)
+            except spu.exceptions.RuntimeError:  # not bound
+                pass
+    return True

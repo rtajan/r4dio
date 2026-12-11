@@ -230,7 +230,8 @@ def ofdm_sync(
         n_fft: size $N$ of the FFT, even.
         n_cp: length $L$ of the cyclic prefix.
         threshold: below this mean metric (0 to 1), the frame is skipped: it has no
-            preamble. 0: never skipped.
+            preamble. 0: never skipped. Can be changed while the sequence runs, from the
+            next frame: `task.module.threshold = 0.6`.
         alpha: smoothing of $\\nu$ from frame to frame, in (0, 1]; 1: no smoothing.
         correct: multiply the output by $e^{-2j\\pi \\nu t}$, $t$ from the start.
         iq: `True` (the only possible mode); optional as for `ofdm_mod`.
@@ -371,11 +372,17 @@ def equalize(y: spu.Socket, h: spu.Socket, noise: float = 0.0) -> spu.Socket:
     with $\\sigma^2$ = `noise`, the power of the noise relative to values of power 1
     (MMSE); $\\sigma^2 = 0$ is the zero forcing $y / h$ (a null $h$ gives 0).
 
+    $\\sigma^2$ adds to $|h|^2$, so it is measured on the scale of the received signal: on a
+    radio link where $|h|^2 \\approx 10^{-3}$, `noise=1e-3` already shrinks the values by
+    half. Take the noise power of the received samples (before equalization), or 0 when the
+    SNR is high.
+
     Args:
         y: IQ socket of the received values.
         h: IQ socket of the channel, of the same size (e.g. from
             [`channel_estimate`][r4dio.ofdm.channel_estimate]).
-        noise: power $\\sigma^2$ of the noise, positive or null.
+        noise: power $\\sigma^2$ of the noise, positive or null. Can be changed while the
+            sequence runs, from the next frame: `task.module.noise = 1e-4`.
 
     Returns:
         An IQ socket of the same size: the equalized values.

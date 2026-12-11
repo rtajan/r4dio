@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "r4dio/Module/Block/Block.hpp"
+#include "r4dio/Tools/Live_value.hpp"
 
 namespace r4dio
 {
@@ -178,19 +179,17 @@ class Equalizer : public spu::module::Stateful
 {
   protected:
     const size_t n;
-    const R noise;
+    Live_value<R> noise; // can be changed while the sequence runs
 
   public:
     Equalizer(const size_t n, const R noise)
       : spu::module::Stateful()
       , n(n)
-      , noise(noise)
+      , noise(check(noise))
     {
         this->set_name("Equalizer");
         this->set_short_name("Equalizer");
         if (n == 0) throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'n' has to be greater than 0.");
-        if (!(noise >= 0))
-            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'noise' has to be positive or null.");
         auto& t = this->create_task("equalize");
         auto s_in = this->template create_socket_in<R>(t, "in", 2 * n);
         auto s_h = this->template create_socket_in<R>(t, "h", 2 * n);
@@ -213,7 +212,15 @@ class Equalizer : public spu::module::Stateful
     }
 
     size_t get_n() const { return this->n; }
-    R get_noise() const { return this->noise; }
+    R get_noise() const { return this->noise.load(); }
+    void set_noise(const R noise) { this->noise.store(check(noise)); }
+
+    static R check(const R noise)
+    {
+        if (!(noise >= 0))
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'noise' has to be positive or null.");
+        return noise;
+    }
 
   protected:
     void _equalize(const R* in, const R* hh, R* out) const
@@ -221,9 +228,10 @@ class Equalizer : public spu::module::Stateful
         const auto* y = reinterpret_cast<const std::complex<R>*>(in);
         const auto* h = reinterpret_cast<const std::complex<R>*>(hh);
         auto* x = reinterpret_cast<std::complex<R>*>(out);
+        const R noise = this->noise.load(); // read once per frame
         for (size_t i = 0; i < this->n; i++)
         {
-            const R d = std::norm(h[i]) + this->noise;
+            const R d = std::norm(h[i]) + noise;
             x[i] = d > R(0) ? y[i] * std::conj(h[i]) / d : std::complex<R>(0);
         }
     }

@@ -49,7 +49,7 @@ r4dio::wrapper::wrap_ofdm(py::module_& m)
             def_block_properties<M>(c);
             c.def_property_readonly("n_fft", &M::get_n_fft)
               .def_property_readonly("n_cp", &M::get_n_cp)
-              .def_property_readonly("threshold", &M::get_threshold)
+              .def_property("threshold", &M::get_threshold, &M::set_threshold, "Detection threshold; a change applies from the next frame.")
               .def_property_readonly("alpha", &M::get_alpha)
               .def_property_readonly("correct", &M::get_correct)
               .def_property_readonly("nu", &M::get_nu)
@@ -71,7 +71,7 @@ r4dio::wrapper::wrap_ofdm(py::module_& m)
             py::class_<M, spu::module::Stateful> c(m, ("Equalizer_" + dtype_name<R>()).c_str(), "Equalization.");
             c.def(py::init<const size_t, const R>(), "n"_a, "noise"_a);
             c.def_property_readonly("n", &M::get_n)
-              .def_property_readonly("noise", &M::get_noise)
+              .def_property("noise", &M::get_noise, &M::set_noise, "Noise power of the MMSE (0: zero forcing); a change applies from the next frame.")
               .def_property_readonly_static("iq_out", [](py::object) { return true; });
         }
     };
