@@ -295,3 +295,36 @@ def test_sigmf_errors(tmp_path):
         r4.sigmf.read_meta(tmp_path / "bad")
     with pytest.raises(ValueError, match="does not match"):
         r4.sigmf.sink_sigmf(r4.array(np.ones(4)), tmp_path / "r", fs=1, datatype="cf32_le")
+
+
+# ------------------------------------------------------------------------------------ PPM
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_ppm_round_trip_and_soft_values(dtype):
+    rng = np.random.default_rng(8)
+    bits = rng.integers(0, 2, (4, 112)).astype(dtype)
+    p = r4.ppm_mod(r4.array(bits, n_frames=4), 4)
+    s = p.numpy.reshape(4, 112, 4)
+    np.testing.assert_array_equal(s[..., :2], np.repeat(bits[..., None], 2, -1))
+    np.testing.assert_array_equal(s[..., 2:], 1 - np.repeat(bits[..., None], 2, -1))
+    soft = r4.ppm_demod(p, 4)
+    np.testing.assert_array_equal(soft.numpy, 2 * (2 * bits - 1))  # energies 2 and 0
+    assert p.task.replicable and soft.task.replicable
+
+
+def test_ppm_demod_iq_whatever_the_phase():
+    rng = np.random.default_rng(9)
+    bits = rng.integers(0, 2, 500)
+    pulses = np.repeat(np.c_[bits, 1 - bits], 5, axis=1).ravel()
+    z = pulses * np.exp(1j * (0.3 + 2 * np.pi * 0.002 * np.arange(pulses.size)))
+    z += 0.3 * (rng.standard_normal(z.size) + 1j * rng.standard_normal(z.size))
+    y = r4.ppm_demod(r4.array(z.reshape(5, -1), n_frames=5), 10)
+    assert np.mean((y.numpy.ravel() > 0) == bits) > 0.999
+
+
+def test_ppm_errors():
+    with pytest.raises(ValueError, match="even"):
+        r4.ppm_mod(r4.array(np.ones(4)), 3)
+    with pytest.raises(ValueError, match="divide"):
+        r4.ppm_demod(r4.array(np.ones(10)), 4)
+    with pytest.raises(ValueError, match="IQ"):
+        r4.ppm_mod(r4.array(np.ones(4, np.complex64)), 2)

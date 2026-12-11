@@ -6,7 +6,8 @@ The examples of this page assume `import numpy as np`, `import streampu as spu` 
 The bricks of a receiver after the radio: the corrections of its front end
 ([`dc_block`](../reference/frontend.md#r4dio.frontend.dc_block),
 [`iq_balance`](../reference/frontend.md#r4dio.frontend.iq_balance)), a gate on the power
-([`squelch`](../reference/frontend.md#r4dio.frontend.squelch)), and the demodulators of
+([`squelch`](../reference/frontend.md#r4dio.frontend.squelch)), the pulse-position modulation
+([`ppm_mod`](../reference/modem.md#r4dio.modem.ppm_mod)), and the demodulators of
 analog and frequency modulations ([`fm_demod`](../reference/demod.md#r4dio.demod.fm_demod),
 [`am_demod`](../reference/demod.md#r4dio.demod.am_demod),
 [`fsk_demod`](../reference/demod.md#r4dio.demod.fsk_demod)). Each one keeps its state from
@@ -58,6 +59,18 @@ before the deviation only shifts the values:
 
 The frames have to start on a symbol; [`detect`](../reference/sync.md#r4dio.sync.detect)
 finds a preamble first.
+
+## PPM
+
+In binary pulse-position modulation, each bit is a pulse in the first half of its time (a
+1) or in the second (a 0). [`ppm_mod`](../reference/modem.md#r4dio.modem.ppm_mod) makes the
+pulses from bits stored as reals (0 or 1);
+[`ppm_demod`](../reference/modem.md#r4dio.modem.ppm_demod) compares the energies of the two
+halves, so it needs neither the phase nor the amplitude of the carrier:
+
+```python
+--8<-- "receiver.py:ppm"
+```
 
 ## Squelch and energy detection
 

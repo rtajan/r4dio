@@ -1,6 +1,7 @@
 #include "common.hpp"
 #include "r4dio/Module/Correction/Correction.hpp"
 #include "r4dio/Module/Demod/Demod.hpp"
+#include "r4dio/Module/Modem/PPM.hpp"
 #include "r4dio/Module/Multirate/CIC.hpp"
 
 namespace py = pybind11;
@@ -47,6 +48,16 @@ r4dio::wrapper::wrap_receiver(py::module_& m)
             def_block_properties<M>(c);
         }
     };
+    auto ppm_mod = [&m]<typename R>()
+    {
+        using M = r4dio::PPM_mod<R>;
+        py::class_<M, spu::module::Stateful> c(m, class_name<R, false>("PPM_mod").c_str(), "Binary pulse-position modulation.");
+        c.def(py::init<const size_t, const size_t>(), "n"_a, "sps"_a);
+        c.def_property_readonly("sps", &M::get_sps);
+        def_block_properties<M>(c);
+    };
+    ppm_mod.template operator()<float>();
+    ppm_mod.template operator()<double>();
     iq_only.template operator()<float>();
     iq_only.template operator()<double>();
 
@@ -72,6 +83,14 @@ r4dio::wrapper::wrap_receiver(py::module_& m)
                 .def_property_readonly("alpha", &M::get_alpha)
                 .def_property_readonly("power", &M::get_power, "Tracked power (linear).")
                 .def_property_readonly("is_open", &M::get_is_open);
+              def_block_properties<M>(c);
+          }
+          {
+              using M = r4dio::PPM_demod<R, IQ>;
+              py::class_<M, spu::module::Stateful> c(
+                m, class_name<R, IQ>("PPM_demod").c_str(), "Binary PPM demodulator (soft values).");
+              c.def(py::init<const size_t, const size_t>(), "n"_a, "sps"_a);
+              c.def_property_readonly("sps", &M::get_sps);
               def_block_properties<M>(c);
           }
           {

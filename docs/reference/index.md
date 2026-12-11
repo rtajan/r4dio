@@ -20,6 +20,7 @@ import r4dio as r4
 - [Gain](gain.md): `normalize`, `agc`
 - [Front-end corrections](frontend.md): `dc_block`, `iq_balance`, `squelch`
 - [Demodulators](demod.md): `fm_demod`, `am_demod`, `fsk_demod`
+- [Pulse-position modulation](modem.md): `ppm_mod`, `ppm_demod`
 - [OFDM](ofdm.md): `ofdm_mod`, `ofdm_demod`, `ofdm_sync`, `r4.ofdm.preamble`, `r4.ofdm.channel_estimate`, `r4.ofdm.equalize`
 - [Channels](channels.md): `channel`, `snr_m2m4`
 - [Statistics](monitor.md): `stats`, `r4.monitor.Monitor`, `Summary`, `crb_frequency`

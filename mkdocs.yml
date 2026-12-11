@@ -30,6 +30,7 @@ nav:
       - Gain: reference/gain.md
       - Front-end corrections: reference/frontend.md
       - Demodulators: reference/demod.md
+      - Pulse-position modulation: reference/modem.md
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
       - Channels: reference/channels.md

@@ -62,3 +62,13 @@ print(q.task["open"].numpy.ravel())  # [0. 0. 0. 1. 1. 0. 0. 0.]
 print(np.round(q.task["power"].numpy.ravel(), -1))  # dB: [-40. -40. -40. -10. -10. -40. -40. -40.]
 # --8<-- [end:squelch]
 np.testing.assert_array_equal(q.task["open"].numpy.ravel(), [0, 0, 0, 1, 1, 0, 0, 0])
+
+# --8<-- [start:ppm]
+# 112 bits in pulse-position modulation, 2 samples per half bit, through a carrier of unknown phase
+bits = rng.integers(0, 2, 112).astype(np.float32)
+p = r4.ppm_mod(r4.array(bits), 4)  # 448 samples: 1 1 0 0 for a 1, 0 0 1 1 for a 0
+rx = r4.channel(r4.to_iq(p, r4.array(np.zeros(448, np.float32))), snr=10.0, phase=2.0, seed=3)
+soft = r4.ppm_demod(rx, 4)  # energy of the first half minus that of the second
+print(int(np.sum((soft.numpy[0] > 0) != bits)), "errors")  # 0 errors
+# --8<-- [end:ppm]
+assert np.all((soft.numpy[0] > 0) == bits)
