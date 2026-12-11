@@ -11,6 +11,7 @@ nav:
       - Operations: guides/operations.md
       - Fourier transforms: guides/spectral.md
       - Radio front end: guides/radio.md
+      - Synchronization: guides/sync.md
       - Files of samples: guides/files.md
   - API reference:
       - reference/index.md
@@ -22,6 +23,7 @@ nav:
       - Sampling rate: reference/multirate.md
       - Oscillator and shift: reference/mixing.md
       - Gain: reference/gain.md
+      - Synchronization: reference/sync.md
       - Files: reference/io.md
   - Development: development.md
 

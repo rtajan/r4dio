@@ -61,6 +61,7 @@ void wrap_filter(py::module_& m);
 void wrap_io(py::module_& m);
 void wrap_spectral(py::module_& m);
 void wrap_mixing(py::module_& m);
+void wrap_sync(py::module_& m);
 
 } // namespace wrapper
 } // namespace r4dio

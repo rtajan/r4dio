@@ -18,5 +18,6 @@ import r4dio as r4
 - [Sampling rate](multirate.md): `resample`, `decimate`, `interpolate`
 - [Oscillator and shift](mixing.md): `nco`, `shift`
 - [Gain](gain.md): `normalize`, `agc`
+- [Synchronization](sync.md): `detect`, `gardner`
 - [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`
 - [Files](io.md): `source_file`, `sink_file`
