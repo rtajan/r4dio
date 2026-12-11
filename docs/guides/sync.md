@@ -19,6 +19,16 @@ faster and the start is unknown.
 --8<-- "sync.py:chain"
 ```
 
+### Large frequency offsets
+
+The score of `detect` falls when the carrier turns the preamble during its length, as soon
+as $|\nu| L s_{ps}$ approaches 0.3 turn. Before any carrier correction, a burst received with
+a large offset is found with `method="dncc"`: the differential score compares the
+products of neighbouring samples, in which the offset is a constant phase, and it does not
+depend on $\nu$ at all. It costs $K$ (`n_lags`, $L/4$ by default) times the plain score and
+needs about 3 dB more SNR; with $L = 32$ and $\nu = 0.03$, the plain score never finds the
+preamble while the differential one finds it 99 % of the time at 0 dB.
+
 ## Variable number of symbols
 
 With a clock drift, a frame of $N$ samples holds a little more or a little less than

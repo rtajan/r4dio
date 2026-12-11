@@ -24,7 +24,15 @@ namespace r4dio
  *
  * in [0, 1], insensitive to the phase and to the gain. `out` is the n samples from the best
  * offset: the frames come out aligned on the preamble, one frame late. When the best score
- * is below `threshold`, the frame is skipped (processing_aborted). Sockets: `in`, `out`,
+ * is below `threshold`, the frame is skipped (processing_aborted).
+ *
+ * With n_lags = K > 0, the score is the differential one (DNCC), insensitive to the
+ * frequency: with dx_m[i] = x[d + i sps] conj(x[d + (i - m) sps]) and dp_m[i] = p[i]
+ * conj(p[i - m]),
+ *
+ *   score[d] = 1/K sum_{m=1}^{K} |sum_i conj(dp_m[i]) dx_m[i]|^2 / (sum_i |dx_m[i]|^2 sum_i |dp_m[i]|^2).
+ *
+ * Sockets: `in`, `out`,
  * `score` (n reals), `offset` (int32), `peak` (best score), `phase` (phase of the
  * correlation at the best offset, in radians). Not replicable (memory of one frame).
  */
@@ -41,17 +49,22 @@ class Detector
     const size_t n, sps;
     const std::vector<std::complex<R>> preamble;
     const R threshold;
+    const size_t n_lags;
     R energy_p = 0;
+    std::vector<std::vector<std::complex<R>>> dp; // DNCC: conj(p[i] conj(p[i - m])), m = 1..K
+    std::vector<R> energy_dp;
     std::vector<R> mem; // previous frame, then current frame (reals)
     size_t n_skipped = 0;
 
   public:
-    Detector(const size_t n, const std::vector<std::complex<R>>& preamble, const size_t sps, const R threshold)
+    Detector(const size_t n, const std::vector<std::complex<R>>& preamble, const size_t sps, const R threshold,
+             const size_t n_lags = 0)
       : spu::module::Stateful()
       , n(n)
       , sps(sps)
       , preamble(preamble)
       , threshold(threshold)
+      , n_lags(n_lags)
       , mem(n_reals<IQ>(2 * n), R(0))
     {
         this->set_name("Detector");
@@ -64,6 +77,24 @@ class Detector
             this->energy_p += std::norm(v);
         if (!(this->energy_p > 0))
             throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "the preamble has to be non-null.");
+        if (n_lags >= preamble.size())
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__,
+                                               "'n_lags' has to be smaller than the length of the preamble.");
+        for (size_t m = 1; m <= n_lags; m++)
+        {
+            std::vector<std::complex<R>> d(preamble.size() - m);
+            R e = 0;
+            for (size_t i = m; i < preamble.size(); i++)
+            {
+                d[i - m] = std::conj(preamble[i] * std::conj(preamble[i - m]));
+                e += std::norm(d[i - m]);
+            }
+            if (!(e > 0))
+                throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__,
+                                                   "a lag of the preamble has no energy: lower 'n_lags'.");
+            this->dp.push_back(d);
+            this->energy_dp.push_back(e);
+        }
 
         auto& t = this->create_task("detect");
         auto s_in = this->template create_socket_in<R>(t, "in", n_reals<IQ>(n));
@@ -98,6 +129,7 @@ class Detector
     size_t get_n_out() const { return this->n; }
     size_t get_sps() const { return this->sps; }
     R get_threshold() const { return this->threshold; }
+    size_t get_n_lags() const { return this->n_lags; }
     const std::vector<std::complex<R>>& get_preamble() const { return this->preamble; }
     size_t get_n_skipped() const { return this->n_skipped; }
     void reset() override
@@ -107,6 +139,26 @@ class Detector
     }
 
   protected:
+    //! Differential score at offset d (n_lags > 0).
+    R dncc(const R* x, const size_t d) const
+    {
+        R s = 0;
+        for (size_t m = 1; m <= this->n_lags; m++)
+        {
+            const auto& dp = this->dp[m - 1];
+            std::complex<R> c = 0;
+            R e = 0;
+            for (size_t i = m; i < this->preamble.size(); i++)
+            {
+                const auto v = kernel::load<IQ>(x, d + i * this->sps) * std::conj(kernel::load<IQ>(x, d + (i - m) * this->sps));
+                c += dp[i - m] * v;
+                e += std::norm(v);
+            }
+            if (e > 0) s += std::norm(c) / (e * this->energy_dp[m - 1]);
+        }
+        return s / R(this->n_lags);
+    }
+
     bool _detect(const R* in, R* out, R* score, int32_t* offset, R* peak, R* phase)
     {
         const size_t nr = n_reals<IQ>(this->n);
@@ -117,6 +169,7 @@ class Detector
         R best_s = -1;
         for (size_t d = 0; d < this->n; d++)
         {
+            if (this->n_lags) score[d] = this->dncc(x, d); // the NCC loop below gives c (phase)
             std::complex<R> c = 0;
             R e = 0;
             for (size_t i = 0; i < this->preamble.size(); i++)
@@ -125,7 +178,7 @@ class Detector
                 c += std::conj(this->preamble[i]) * v;
                 e += std::norm(v);
             }
-            score[d] = e > 0 ? std::norm(c) / (e * this->energy_p) : R(0);
+            if (!this->n_lags) score[d] = e > 0 ? std::norm(c) / (e * this->energy_p) : R(0);
             if (score[d] > best_s)
             {
                 best_s = score[d];

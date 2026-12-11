@@ -17,9 +17,10 @@ r4dio::wrapper::wrap_sync(py::module_& m)
           using M = r4dio::Detector<R, IQ>;
           py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
             m, class_name<R, IQ>("Detector").c_str(), "Detection of a known sequence and alignment of the frames.");
-          c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const size_t, const R>(), "n"_a,
-                "preamble"_a, "sps"_a, "threshold"_a);
+          c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const size_t, const R, const size_t>(), "n"_a,
+                "preamble"_a, "sps"_a, "threshold"_a, "n_lags"_a = 0);
           c.def_property_readonly("sps", &M::get_sps)
+            .def_property_readonly("n_lags", &M::get_n_lags, "0: NCC; K > 0: differential score (DNCC) on K lags.")
             .def_property_readonly("threshold", &M::get_threshold)
             .def_property_readonly("preamble", &M::get_preamble)
             .def_property_readonly("n_skipped", &M::get_n_skipped, "Frames skipped (best score below the threshold).");

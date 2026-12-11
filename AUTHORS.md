@@ -18,6 +18,7 @@ co-authors of the commits that brought each module.
 | `pilot_sync(method="mm" or "rb")` | `Synchronizer_Frequency_MM` and `_RB` of dvbrcs2 | Romain Tajan |
 | `ofdm_mod`, `ofdm_demod` | `OFDM_Modulater` of pyaf (5G chain) | Joachim Rosseel, Afaf Alaoui Mrani |
 | `ofdm_sync`, `channel_estimate`, `equalize` | `OFDM_Synchronizer` and `OFDM_Equalizer` of pyaf | Joachim Rosseel |
+| `detect(method="dncc")` | `Synchronizer_Burst_DNCC` of dvbrcs2 | Romain Tajan |
 | `channel` | `Channel_SDR` of dvbrcs2 | Romain Tajan |
 | `snr_m2m4` | `SNR_Estimator_M2M4` of dvbrcs2 | Romain Tajan |
 | `psd` | `Spectrum` of pyaf | Romain Tajan |

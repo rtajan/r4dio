@@ -20,6 +20,8 @@ def detect(
     sps: int = 1,
     threshold: float = 0.0,
     iq: Optional[bool] = None,
+    method: str = "ncc",
+    n_lags: Optional[int] = None,
 ) -> spu.Socket:
     """Finds a known sequence (preamble) in each frame and outputs the frames aligned on it.
 
@@ -32,6 +34,19 @@ def detect(
     the signal: the detection works before the phase is corrected. The signal has to
     carry one preamble every $N$ samples (frames of a known length).
 
+    A frequency offset $\nu$ turns the preamble by $2\pi\nu L s_{ps}$ over its length and
+    lowers this score. `method="dncc"` uses the differential score instead, insensitive to
+    the frequency: with $x_d[i] = x[d + i\, s_{ps}]$, the products
+    $\Delta x_m[i] = x_d[i]\, \overline{x_d[i - m]}$ and $\Delta p_m[i] = p[i]\, \overline{p[i - m]}$
+    only keep the constant phase $2\pi\nu m s_{ps}$, which the modulus removes:
+
+    $$s[d] = \frac{1}{K} \sum_{m=1}^{K} \frac{\left|\sum_i \overline{\Delta p_m[i]}\, \Delta x_m[i]\right|^2}
+    {\sum_i |\Delta x_m[i]|^2 \sum_i |\Delta p_m[i]|^2} \in [0, 1]$$
+
+    It costs $K$ times the plain score, and the products of two noisy samples lose about
+    3 dB at low SNR: use it when the offset is too large for the plain score
+    ($|\nu| L s_{ps} \gtrsim 0.3$).
+
     Args:
         x: input socket of $N$ samples per frame, real or IQ, `float32` or `float64`.
         preamble: the $L$ known symbols (complex or real).
@@ -42,13 +57,18 @@ def detect(
             execution (`n_frames = 1`): StreamPU skips the whole execution, the other
             frames included.
         iq: real/IQ mode of `x`, optional when known.
+        method: `"ncc"` (normalized cross-correlation) or `"dncc"` (differential, for a
+            frequency offset).
+        n_lags: number $K$ of lags of the differential score, $1 \leq K < L$; $L/4$ by
+            default (at least 1).
 
     Returns:
         The aligned frames (socket `out`), one frame late, same dtype, size and mode.
 
     Raises:
         ValueError: empty or null preamble, preamble longer than a frame, `sps < 1`,
-            a threshold with several frames per execution, or unknown real/IQ mode.
+            a threshold with several frames per execution, unknown `method`, `n_lags` out
+            of range, or unknown real/IQ mode.
 
     Notes:
         Module `Detector_<dtype>_<iq|real>`, task `detect`. The other output sockets are
@@ -68,6 +88,20 @@ def detect(
         [2] [1.] [1.]
         >>> print(np.round(y.numpy.view(np.complex64)[1] * np.exp(-1j), 3).real)  # aligned
         [ 1.   1.  -1.   1.   0.5  0.5  0.   0. ]
+
+        With a frequency offset of 0.05 cycle per sample, a preamble of 32 symbols turns 1.6
+        times over its length: the plain score collapses and misses it (start 40), not the
+        differential one:
+
+        >>> rng = np.random.default_rng(0)
+        >>> p = np.exp(1j * np.pi / 2 * rng.integers(0, 4, 32))
+        >>> f = np.r_[rng.standard_normal(40), p, rng.standard_normal(56)] * np.exp(0.1j * np.pi * np.arange(128))
+        >>> x = r4.array(np.tile(f, 2).reshape(2, -1).astype(np.complex64), n_frames=2)
+        >>> for m in ("ncc", "dncc"):
+        ...     t = r4.detect(x, p, method=m).task
+        ...     print(m, t["offset"].numpy[1, 0], round(float(t["peak"].numpy[1, 0]), 2))
+        ncc 34 0.14
+        dncc 40 1.0
     """
     iq = resolve_iq(x, iq)
     p = np.asarray(preamble, dtype=np.complex128).ravel()
@@ -82,7 +116,15 @@ def detect(
         )
     if (p.size - 1) * sps + 1 > n:
         raise ValueError(f"the preamble spans {(p.size - 1) * sps + 1} samples, more than a frame ({n}).")
-    mdl = build("Detector", x, iq, n, p.tolist(), int(sps), float(threshold))
+    if method not in ("ncc", "dncc"):
+        raise ValueError(f"'method' has to be 'ncc' or 'dncc', got {method!r}.")
+    if method == "ncc":
+        n_lags = 0
+    else:
+        n_lags = max(1, p.size // 4) if n_lags is None else int(n_lags)
+        if not 1 <= n_lags < p.size:
+            raise ValueError(f"'n_lags' has to be in [1, {p.size - 1}], got {n_lags}.")
+    mdl = build("Detector", x, iq, n, p.tolist(), int(sps), float(threshold), n_lags)
     register(mdl.detect)
     return mdl.detect(x)[0]
 

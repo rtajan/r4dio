@@ -99,12 +99,50 @@ def test_detect_threshold_needs_one_frame_per_execution():
         r4.detect(x, [1, -1], threshold=0.5)
 
 
+def test_detect_dncc_matches_a_numpy_reference():
+    rng = np.random.default_rng(8)
+    n, F, K, sps = 64, 3, 3, 2
+    x = rng.standard_normal(n * F) + 1j * rng.standard_normal(n * F)
+    p = _qpsk(7, rng)
+    y = r4.detect(r4.array(x.reshape(F, n), n_frames=F), p, sps=sps, method="dncc", n_lags=K)
+    assert y.task.module.n_lags == K
+    buf = np.concatenate([np.zeros(n), x])
+    for f in range(F):
+        w = buf[f * n: f * n + 2 * n]
+        ref = np.zeros(n)
+        for d in range(n):
+            v = w[d: d + sps * len(p): sps]
+            for m in range(1, K + 1):
+                dx, dp = v[m:] * np.conj(v[:-m]), p[m:] * np.conj(p[:-m])
+                e = np.sum(np.abs(dx) ** 2)
+                ref[d] += abs(np.vdot(dp, dx)) ** 2 / (e * np.sum(np.abs(dp) ** 2)) / K if e > 0 else 0
+        np.testing.assert_allclose(y.task["score"].numpy[f], ref, rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.parametrize("sps", [1, 4])
+def test_detect_dncc_is_insensitive_to_the_frequency(sps):
+    rng = np.random.default_rng(9)
+    n, L, F, start = 400, 32, 4, 37
+    s, p = _stream(n, L, F, start, sps, rng, snr_db=10, phase=1.0)
+    nu = 0.4 / (L * sps)  # 2.5 turns over the preamble at sps = 1
+    s = s * np.exp(2j * np.pi * nu * np.arange(s.size))
+    x = r4.array(s.reshape(F, n), n_frames=F)
+    t = r4.detect(x, p, sps=sps, method="dncc").task
+    assert np.all(t["offset"].numpy[1:].ravel() == start) and np.all(t["peak"].numpy[1:] > 0.5)
+    plain = r4.detect(x, p, sps=sps).task
+    assert np.all(plain["peak"].numpy[1:] < t["peak"].numpy[1:])
+
+
 def test_detect_errors_and_not_replicable(no_auto_exec):
     x = r4.array(np.ones(8, dtype=np.complex64))
     with pytest.raises(ValueError, match="non-null"):
         r4.detect(x, [0, 0])
     with pytest.raises(ValueError, match="more than a frame"):
         r4.detect(x, [1, 1, 1], sps=4)
+    with pytest.raises(ValueError, match="method"):
+        r4.detect(x, [1, -1], method="xx")
+    with pytest.raises(ValueError, match="n_lags"):
+        r4.detect(x, [1, -1], method="dncc", n_lags=2)
     y = r4.detect(x, [1, -1])
     assert not y.task.replicable
 
