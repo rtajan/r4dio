@@ -92,7 +92,7 @@ def radio_rx(
 
     | Driver | Device | Keys |
     |--------|--------|------|
-    | `sim` | simulated radio: a tone in noise | `tone` (frequency of the tone, Hz), `noise` (power of the noise), `realtime` (1: waits for the time the samples take at `rate`), `overflow` (an overflow every `overflow` frames), `seed` |
+    | `sim` | simulated radio: a tone in noise | `tone` (frequency of the tone, Hz), `noise` (power of the noise), `realtime` (1: waits for the time the samples take at `rate`), `overflow` (an overflow every `overflow` frames), `seed`, `fm_dev` and `fm_freq` (frequency modulation of the tone by a sine of `fm_freq` Hz, deviation `fm_dev` Hz) |
     | `uhd` (native, see the installation) | USRP | the device address of UHD: `type`, `addr`, `serial`, `master_clock_rate`... |
     | a SoapySDR module (`rtlsdr`, `hackrf`, `plutosdr`, `uhd`...) | its devices | the keys of the module (`serial`, `hostname`...) |
 

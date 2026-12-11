@@ -28,6 +28,20 @@ The socket `ovf` of the task counts, for each frame, the overflows of the device
 were lost because the chain did not keep up. The socket `time` gives the time of the first
 sample of the frame, as the device counts it.
 
+## An FM receiver
+
+A broadcast FM receiver: the radio, the selection of the station, the FM discriminator (the
+phase step between two samples, $\arg(b[t]\, b^*[t-1])$) and the audio written to a WAV file.
+It runs with the simulator; with a real radio, set the device in the environment variable
+`R4DIO_DEVICE`.
+
+```python
+--8<-- "fm_receiver.py:receiver"
+```
+
+On a USRP B200mini (native UHD driver), this chain receives a station without overflow, and
+the output of the discriminator shows the stereo pilot at 19 kHz, 30 dB above the noise.
+
 ## Transmitting
 
 ```python

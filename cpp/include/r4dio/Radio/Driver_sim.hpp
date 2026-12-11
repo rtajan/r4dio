@@ -20,6 +20,8 @@ namespace radio
 /*!
  * \class Driver_sim
  * Reception: a tone at the absolute frequency `tone_freq` (Hz), amplitude 10^(gain/20) * 0.1,
+ * frequency modulated (when `fm_dev` > 0) by a sine of frequency `fm_freq` with the deviation
+ * `fm_dev` (Hz),
  * plus complex Gaussian noise of power `noise`: the tone moves when the center frequency
  * changes, its level when the gain changes. With `realtime`, recv waits for the time the
  * samples take at the sampling rate. Every `overflow_every` calls of recv (0: never), it
@@ -30,13 +32,14 @@ template<typename R>
 class Driver_sim : public Driver<R>
 {
     Settings s;
-    const double tone_freq, noise;
+    const double tone_freq, noise, fm_dev, fm_freq;
     const bool realtime;
     const size_t overflow_every;
     std::mt19937_64 rng;
     std::normal_distribution<double> gauss;
     uint64_t n_rx = 0, n_calls = 0;
-    double phase = 0; // cycles
+    double phase = 0;     // cycles
+    double fm_phase = 0;  // cycles of the modulating sine
     bool started = false;
     std::chrono::steady_clock::time_point t0;
 
@@ -44,10 +47,17 @@ class Driver_sim : public Driver<R>
     uint64_t n_tx = 0;
     double tx_energy = 0;
 
-    Driver_sim(const double tone_freq, const double noise, const bool realtime, const size_t overflow_every,
-               const uint64_t seed)
+    Driver_sim(const double tone_freq,
+               const double noise,
+               const bool realtime,
+               const size_t overflow_every,
+               const uint64_t seed,
+               const double fm_dev = 0,
+               const double fm_freq = 1e3)
       : tone_freq(tone_freq)
       , noise(noise)
+      , fm_dev(fm_dev)
+      , fm_freq(fm_freq)
       , realtime(realtime)
       , overflow_every(overflow_every)
       , rng(seed)
@@ -101,8 +111,7 @@ class Driver_sim : public Driver<R>
             const std::complex<double> v = a * std::polar(1.0, two_pi * this->phase)
                                            + std::complex<double>(sd * this->gauss(this->rng), sd * this->gauss(this->rng));
             buf[i] = std::complex<R>(v);
-            this->phase += nu;
-            this->phase -= std::floor(this->phase);
+            this->step(nu);
         }
         this->n_rx += n;
         return n;
@@ -117,11 +126,24 @@ class Driver_sim : public Driver<R>
     }
 
   private:
+    void step(const double nu)
+    {
+        double inc = nu;
+        if (this->fm_dev > 0)
+        {
+            inc += this->fm_dev / this->s.rate * std::cos(2 * std::numbers::pi * this->fm_phase);
+            this->fm_phase += this->fm_freq / this->s.rate;
+            this->fm_phase -= std::floor(this->fm_phase);
+        }
+        this->phase += inc;
+        this->phase -= std::floor(this->phase);
+    }
+
     void advance(const size_t n)
     {
         const double nu = (this->tone_freq - this->s.freq) / this->s.rate;
-        this->phase += nu * double(n);
-        this->phase -= std::floor(this->phase);
+        for (size_t i = 0; i < n; i++)
+            this->step(nu);
         this->n_rx += n;
     }
 };

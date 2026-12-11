@@ -94,7 +94,8 @@ make_driver(const std::string& args, const bool tx)
         auto get = [&kv](const char* k, const double d) { return kv.count(k) ? std::stod(kv[k]) : d; };
         return std::make_unique<Driver_sim<R>>(get("tone", 0.0), get("noise", 0.0), get("realtime", 0) != 0,
                                                static_cast<size_t>(get("overflow", 0)),
-                                               static_cast<uint64_t>(get("seed", 0)));
+                                               static_cast<uint64_t>(get("seed", 0)), get("fm_dev", 0.0),
+                                               get("fm_freq", 1e3));
     }
 #ifdef R4DIO_LINK_UHD
     if (drv == "uhd") return std::make_unique<Driver_uhd<R>>(join_args(kv, { "driver", "channel" }), tx, channel);
