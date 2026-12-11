@@ -1,0 +1,134 @@
+"""Channels: a test channel (impairments and noise) and the estimation of the signal-to-noise ratio."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import streampu as spu
+
+from . import _cpp
+from ._factory import build, n_frames, n_samples, register, resolve_iq
+from .spectral import _float_dtype
+
+
+def channel(
+    x: spu.Socket,
+    noise: float = 0.0,
+    gain: float = 1.0,
+    nu: float = 0.0,
+    phase: float = 0.0,
+    phase_noise: float = 0.0,
+    snr: Optional[float] = None,
+    seed: int = 0,
+    iq: Optional[bool] = None,
+) -> spu.Socket:
+    """Test channel: gain, phase and frequency offset, phase noise and white Gaussian noise.
+
+    $$y[t] = g\\, e^{j(\\theta + 2\\pi \\nu t + \\phi[t])}\\, x[t] + w[t], \\qquad
+    \\phi[t] = \\phi[t-1] + \\mathcal{N}(0, \\sigma_\\phi^2)$$
+
+    for an IQ signal, with $w$ a complex white Gaussian noise of power `noise`
+    ($\\sigma^2/2$ per component). For a real signal, $y[t] = g\\, x[t] + w[t]$ with $w$ of
+    power `noise`. The frequency, the phases and the noise go on from frame to frame.
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`.
+        noise: power $\\sigma^2$ of the noise, positive or null.
+        gain: gain $g$ applied to the signal.
+        nu: frequency offset $\\nu$ in cycles per sample (IQ only).
+        phase: phase offset $\\theta$ in radians (IQ only).
+        phase_noise: standard deviation $\\sigma_\\phi$ of the phase increments, in radians
+            per sample (a Wiener phase noise, IQ only).
+        snr: instead of `noise`, the signal-to-noise ratio in dB, for a signal of power 1
+            before the gain: $\\sigma^2 = g^2\\, 10^{-\\mathrm{snr}/10}$.
+        seed: seed of the random generator: the same seed gives the same noise.
+        iq: real/IQ mode of `x`, optional when known.
+
+    Returns:
+        The signal through the channel, same dtype, size and real/IQ mode.
+
+    Raises:
+        ValueError: `noise` or `phase_noise` negative, both `noise` and `snr` given, a
+            frequency, a phase or a phase noise for a real signal, or unknown real/IQ mode.
+
+    Notes:
+        Module `Channel_<dtype>_<iq|real>`, task `apply`, sockets `in` and `out`. `noise`,
+        `gain` and `nu` can be changed while the sequence runs, from the next frame:
+        `y.task.module.noise = 0.1`. `reset()` starts the phases and the noise again. Not
+        replicable (state).
+
+    Examples:
+        >>> x = r4.array(np.ones(100_000, np.complex128))
+        >>> y = r4.channel(x, snr=10.0, seed=1).numpy.view(np.complex128)
+        >>> print(round(float(np.var(y - 1)), 2))  # noise power: 10^-1
+        0.1
+        >>> y = r4.channel(r4.array(np.ones(4, np.complex128)), nu=0.25).numpy.view(np.complex128)
+        >>> print(np.round(y, 6))  # a quarter of a turn per sample
+        [[ 1.+0.j  0.+1.j -1.+0.j -0.-1.j]]
+    """
+    iq = resolve_iq(x, iq)
+    if snr is not None:
+        if noise:
+            raise ValueError("give 'noise' or 'snr', not both.")
+        noise = gain * gain * 10 ** (-snr / 10)
+    if not noise >= 0 or not phase_noise >= 0:
+        raise ValueError("'noise' and 'phase_noise' have to be positive or null.")
+    if not iq and (nu or phase or phase_noise):
+        raise ValueError("a frequency, a phase or a phase noise needs an IQ signal.")
+    mdl = build(
+        "Channel", x, iq, n_samples(x, iq), float(noise), float(gain), float(nu), float(phase),
+        float(phase_noise), int(seed),
+    )  # fmt: skip
+    register(mdl.apply)
+    return mdl.apply(x)
+
+
+def snr_m2m4(x: spu.Socket, alpha: float = 1.0, iq: Optional[bool] = None) -> spu.Socket:
+    """Estimates the signal-to-noise ratio of a constant-modulus signal (M2M4 method).
+
+    From the moments $M_2 = E|x|^2$ and $M_4 = E|x|^4$ of an M-PSK signal (constant
+    modulus) in complex white Gaussian noise:
+
+    $$S = \\sqrt{2 M_2^2 - M_4}, \\qquad N = M_2 - S, \\qquad \\mathrm{SNR} = 10 \\log_{10} \\frac{S}{N}$$
+
+    No knowledge of the symbols or of the carrier is needed: it works before the frequency
+    and phase synchronization, on one sample per symbol. The moments are averaged over each
+    frame, and smoothed from frame to frame by $M \\leftarrow (1 - \\alpha) M + \\alpha M_\\text{frame}$.
+
+    Args:
+        x: IQ socket of symbols, `float32` or `float64`.
+        alpha: smoothing from frame to frame, in (0, 1]; 1: each frame alone.
+        iq: `True` (the only possible mode), optional when known.
+
+    Returns:
+        The input samples, unchanged (so that the estimator sits in a chain). Its task also
+        has the output sockets `snr` (in dB), `signal` ($S$) and `noise` ($N$), one value per
+        frame.
+
+    Raises:
+        ValueError: real input, or `alpha` out of (0, 1].
+
+    Notes:
+        Module `SNR_M2M4_<dtype>`, task `estimate`. The estimate is biased at low SNR (below
+        about 0 dB) and for signals whose modulus is not constant (QAM). Without noise, the
+        SNR saturates at 300 dB. Not replicable (memory); `reset()` forgets the moments.
+
+    Examples:
+        >>> rng = np.random.default_rng(0)
+        >>> s = np.exp(1j * np.pi / 2 * rng.integers(0, 4, 20_000))  # QPSK, power 1
+        >>> y = r4.channel(r4.array(s), snr=8.0, seed=2)
+        >>> e = r4.snr_m2m4(y)
+        >>> print(round(float(e.task["snr"].numpy[0, 0])))  # within 0.1 dB
+        8
+    """
+    if not resolve_iq(x, iq):
+        raise ValueError(f"the SNR estimator processes IQ samples, the socket '{x.name}' holds a real signal.")
+    if not 0 < alpha <= 1:
+        raise ValueError(f"'alpha' has to be in (0, 1], got {alpha}.")
+    mdl = getattr(_cpp, f"SNR_M2M4_{_float_dtype(x)}")(n_samples(x, True), float(alpha))
+    mdl.n_frames = n_frames(x)
+    register(mdl.estimate)
+    out = mdl.estimate(x)
+    return out[0] if isinstance(out, tuple) else out
+
+

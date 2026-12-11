@@ -17,6 +17,8 @@ co-authors of the commits that brought each module.
 | `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
 | `ofdm_mod`, `ofdm_demod` | `OFDM_Modulater` of pyaf (5G chain) | Joachim Rosseel, Afaf Alaoui Mrani |
 | `ofdm_sync`, `channel_estimate`, `equalize` | `OFDM_Synchronizer` and `OFDM_Equalizer` of pyaf | Joachim Rosseel |
+| `channel` | `Channel_SDR` of dvbrcs2 | Romain Tajan |
+| `snr_m2m4` | `SNR_Estimator_M2M4` of dvbrcs2 | Romain Tajan |
 | `psd` | `Spectrum` of pyaf | Romain Tajan |
 | `delay`, `pad`, `abs2`, element-wise operations, `normalize`, `agc`, `detect` | adsb, qpsk, dvbrcs2, dvbs2 | Romain Tajan |
 
