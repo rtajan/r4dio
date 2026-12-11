@@ -15,7 +15,7 @@ namespace r4dio
 /*!
  * \class Farrow
  * y[n] = x(n - 1 - mu), 0 <= mu <= 1, by the piecewise parabolic interpolator (Farrow
- * structure, alpha = 1/2, 4 samples), as the Farrow filter of dvbs2 and qpsk. `mu` can be
+ * structure, alpha = 1/2, 4 samples). `mu` can be
  * changed while the sequence runs: the new value applies from the next frame. Continuous
  * across frames: not replicable (decision D9). Task `filter`, sockets `in` and `out`.
  */

@@ -81,8 +81,7 @@ def rrc(beta: float, sps: int, span: int) -> np.ndarray:
     {\\pi t \\,(1 - (4 \\beta t)^2)}$$
 
     with $t$ in symbols, sampled at `sps` samples per symbol over `span` symbols, then
-    scaled to unit energy ($\\sum h^2 = 1$), as `rcosdesign(beta, span, sps)` and the RRC
-    filters of dvbs2 and qpsk. Two RRC in series make a raised cosine: no interference
+    scaled to unit energy ($\\sum h^2 = 1$), as `rcosdesign(beta, span, sps)`. Two RRC in series make a raised cosine: no interference
     between symbols.
 
     Args:

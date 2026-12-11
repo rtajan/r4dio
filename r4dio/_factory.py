@@ -89,7 +89,7 @@ def build(base: str, x: spu.Socket, iq: bool, *args):
 def register(task) -> None:
     """Keep the module of `task` alive and record it in the current StreamPU context.
 
-    Note: uses `streampu._context_manager`, a private API of pyStreamPU (as adsb does);
+    Note: uses `streampu._context_manager`, a private API of pyStreamPU;
     a public entry point for extensions is to be proposed to pyStreamPU.
     """
     spu._context_manager.store_task(task)

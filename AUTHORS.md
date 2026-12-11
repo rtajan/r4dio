@@ -1,0 +1,21 @@
+# Authors
+
+R4DIO is written by Romain Tajan. Several modules are rewritten from the signal processing
+modules of earlier projects; their authors are credited here and, in the git history, as
+co-authors of the commits that brought each module.
+
+| R4DIO | Rewritten from | Authors of the original code |
+|-------|----------------|------------------------------|
+| `fir` | `Filter_FIR` of dvbs2 (and its copies in dvbrcs2, adsb, qpsk) | Mathieu Léonardon, Adrien Cassagne, Yacine Idouar, Romain Tajan |
+| `source_file`, `sink_file` | `Radio_user` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
+| `resample`, `decimate`, `interpolate` | `Filter_UPFIR` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
+| `farrow` | `Filter_Farrow` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
+| `design.rrc` | `Filter_RRC` of dvbs2 and qpsk | Mathieu Léonardon, Romain Tajan |
+| `shift`, `nco` | `Multiplier_sine` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
+| `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
+| `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
+| `delay`, `pad`, `abs2`, element-wise operations, `normalize`, `agc`, `detect` | adsb, qpsk, dvbrcs2, dvbs2 | Romain Tajan |
+
+The other modules (`fft`, `convolve`, `coarse_freq`, `costas`, `design.lowpass`,
+`design.rc`) are new. Third-party code compiled in R4DIO is listed in
+`THIRD_PARTY_NOTICES.md`.

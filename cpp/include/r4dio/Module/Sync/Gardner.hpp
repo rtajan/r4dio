@@ -25,7 +25,7 @@ namespace r4dio
  * Farrow alpha = 1/2). The Gardner error e_k = Re{conj(x(t_k - T/2)) (y_{k-1} - y_k)}
  * drives a proportional-integral loop filter: t_{k+1} = t_k + sps (1 + v_k), with
  * v_k = Kp e_k + Ki sum e. The gains come from the normalized bandwidth Bn T, the damping
- * and the detector gain, as in the loop of dvbs2.
+ * and the detector gain.
  *
  * The number of symbols per frame varies around n / sps with the clock drift: the symbols
  * go through a queue, primed with `n_lead` null symbols. When the queue has fewer than

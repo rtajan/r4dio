@@ -221,7 +221,7 @@ def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None) -> spu.Socket:
 
     with $s_1 = (x[n-3] - x[n-2] - x[n-1] + x[n]) / 2$ and
     $s_2 = (-x[n-3] + 3x[n-2] - x[n-1] - x[n]) / 2$: the piecewise parabolic interpolator
-    (Farrow structure, $\\alpha = 1/2$) of dvbs2 and qpsk. $\\mu = 0$ gives $x[n-1]$ and
+    (Farrow structure, $\\alpha = 1/2$). $\\mu = 0$ gives $x[n-1]$ and
     $\\mu = 1$ gives $x[n-2]$ exactly.
 
     Args:

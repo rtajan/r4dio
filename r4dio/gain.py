@@ -27,8 +27,8 @@ def normalize(x: spu.Socket, power: float = 1.0, iq: Optional[bool] = None) -> s
 
     Notes:
         Module `Normalize_<dtype>_<iq|real>`, task `normalize`, sockets `in` and `out`.
-        Replicable (no memory). The AGC of dvbs2 divided by the standard deviation (the mean
-        removed); this one uses the mean power.
+        Replicable (no memory). It uses the mean power, not the standard deviation: the
+        mean of the signal is not removed.
 
     Examples:
         >>> x = r4.array(np.array([3.0, -3.0, 3.0, -3.0]))

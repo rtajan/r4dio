@@ -26,6 +26,7 @@ nav:
       - Synchronization: reference/sync.md
       - Files: reference/io.md
   - Development: development.md
+  - Credits: credits.md
 
 plugins:
   - search
@@ -69,7 +70,7 @@ markdown_extensions:
       line_spans: __span
   - pymdownx.inlinehilite
   - pymdownx.snippets:
-      base_path: ["docs/examples"]
+      base_path: ["docs/examples", "."]
       check_paths: true
   - pymdownx.superfences
   - pymdownx.tabbed:
