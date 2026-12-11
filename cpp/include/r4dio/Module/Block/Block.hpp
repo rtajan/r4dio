@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <streampu.hpp>
 
@@ -48,9 +49,16 @@ class Block : public spu::module::Stateful
   protected:
     const size_t n_in;  /*!< Number of input samples per frame. */
     const size_t n_out; /*!< Number of output samples per frame. */
+    std::vector<size_t> aux_ids; /*!< Auxiliary output sockets (one real each). */
+    std::vector<R*> aux;         /*!< During _process: the auxiliary outputs of the current frame. */
 
   public:
-    Block(const std::string& name, const std::string& task_name, const size_t n_in, const size_t n_out)
+    /*!
+     * `aux_out` names auxiliary output sockets of one real each (estimates of a frame...),
+     * written by _process through aux[i][0].
+     */
+    Block(const std::string& name, const std::string& task_name, const size_t n_in, const size_t n_out,
+          const std::vector<std::string>& aux_out = {})
       : spu::module::Stateful()
       , n_in(n_in)
       , n_out(n_out)
@@ -69,10 +77,16 @@ class Block : public spu::module::Stateful
         auto& t = this->create_task(task_name);
         auto s_in = this->template create_socket_in<R>(t, "in", n_reals<IQ_IN>(n_in));
         auto s_out = this->template create_socket_out<R>(t, "out", n_reals<IQ_OUT>(n_out));
+        for (const auto& a : aux_out)
+            this->aux_ids.push_back(this->template create_socket_out<R>(t, a, 1));
+        this->aux.resize(aux_out.size(), nullptr);
         this->create_codelet(t,
                              [s_in, s_out](spu::module::Module& m, spu::runtime::Task& tsk, const size_t frame_id) -> int
                              {
-                                 static_cast<Block&>(m)._process(tsk[s_in].template get_dataptr<const R>(),
+                                 auto& b = static_cast<Block&>(m);
+                                 for (size_t i = 0; i < b.aux_ids.size(); i++)
+                                     b.aux[i] = tsk[b.aux_ids[i]].template get_dataptr<R>();
+                                 b._process(tsk[s_in].template get_dataptr<const R>(),
                                                                  tsk[s_out].template get_dataptr<R>(),
                                                                  frame_id);
                                  return spu::runtime::status_t::SUCCESS;

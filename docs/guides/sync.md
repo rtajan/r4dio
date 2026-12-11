@@ -31,3 +31,20 @@ way when its best score is below `threshold`. Both need one frame per execution
 
 The state of the loop is readable while it runs: `period` (estimate of the symbol period,
 in samples), `n_skipped`, `queue_size`.
+
+## Carrier recovery
+
+A carrier offset turns the constellation; an unknown phase tilts it.
+[`coarse_freq`](../reference/sync.md#r4dio.sync.coarse_freq) removes most of the
+frequency with the $M$-th power of an M-PSK signal, without knowing the symbols;
+[`pilot_sync`](../reference/sync.md#r4dio.sync.pilot_sync) then uses known symbols at known
+places of each aligned frame (here the preamble) to remove the residual frequency and the
+phase; [`costas`](../reference/sync.md#r4dio.sync.costas) follows the phase symbol by
+symbol when there are no pilots, up to the ambiguity of $2\pi/M$.
+
+The same signal as above, with a carrier offset of 0.2 % of the sampling rate and an
+unknown phase:
+
+```python
+--8<-- "sync.py:carrier"
+```

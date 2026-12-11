@@ -2,6 +2,7 @@
 
 #include "common.hpp"
 #include "r4dio/Module/Sync/Detector.hpp"
+#include "r4dio/Module/Sync/Frequency.hpp"
 #include "r4dio/Module/Sync/Gardner.hpp"
 
 namespace py = pybind11;
@@ -44,4 +45,50 @@ r4dio::wrapper::wrap_sync(py::module_& m)
     };
     gardner.template operator()<float>();
     gardner.template operator()<double>();
+
+    auto carrier = [&m]<typename R>()
+    {
+        const std::string d = dtype_name<R>();
+        {
+            using M = r4dio::Freq_power<R>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Freq_power_" + d).c_str(),
+                                                                               "Coarse frequency of an M-PSK signal.");
+            c.def(py::init<const size_t, const size_t, const size_t, const double>(), "n"_a, "M"_a, "n_fft"_a, "alpha"_a);
+            c.def_property_readonly("M", &M::get_M)
+              .def_property_readonly("n_fft", &M::get_n_fft)
+              .def_property_readonly("alpha", &M::get_alpha)
+              .def_property_readonly("nu", &M::get_nu, "Estimate of the frequency, in cycles per sample.");
+            def_block_properties<M>(c);
+        }
+        {
+            using M = r4dio::Pilots<R>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Pilots_" + d).c_str(),
+                                                                               "Frequency and phase from pilots.");
+            c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const std::vector<size_t>&, const size_t,
+                           const double>(),
+                  "n"_a, "pilots"_a, "positions"_a, "n_lags"_a, "alpha"_a);
+            c.def_property_readonly("n_lags", &M::get_n_lags)
+              .def_property_readonly("alpha", &M::get_alpha)
+              .def_property_readonly("positions", &M::get_positions)
+              .def_property_readonly("pilots", &M::get_pilots)
+              .def_property_readonly("nu", &M::get_nu, "Estimate of the frequency, in cycles per sample.");
+            def_block_properties<M>(c);
+        }
+        {
+            using M = r4dio::Costas<R>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Costas_" + d).c_str(),
+                                                                               "Phase loop for M-PSK signals.");
+            c.def(py::init<const size_t, const size_t, const double, const double, const double>(), "n"_a, "M"_a,
+                  "bandwidth"_a, "damping"_a, "offset"_a);
+            c.def_property_readonly("M", &M::get_M)
+              .def_property_readonly("bandwidth", &M::get_bandwidth)
+              .def_property_readonly("damping", &M::get_damping)
+              .def_property_readonly("offset", &M::get_offset)
+              .def_property_readonly("phase", &M::get_phase, "Current phase correction, in radians.")
+              .def_property_readonly("nu", &M::get_nu, "Residual frequency followed, in cycles per sample.");
+            def_block_properties<M>(c);
+        }
+    };
+    carrier.template operator()<float>();
+    carrier.template operator()<double>();
 }
