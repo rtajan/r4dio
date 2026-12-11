@@ -5,7 +5,9 @@
 #ifndef R4DIO_FREQUENCY_HPP_
 #define R4DIO_FREQUENCY_HPP_
 
+#include <algorithm>
 #include <atomic>
+#include <memory>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -139,11 +141,17 @@ class Freq_power
 /*!
  * \class Pilots
  * Frequency and phase from pilot blocks at known positions of each (aligned) frame. For each
- * block b at position q_b, z_b[k] = x[q_b + k] conj(p[k]) removes the modulation; the
- * frequency comes from the autocorrelations R(m) = 1 / (L - m) sum_b sum_k z_b[k]
- * conj(z_b[k - m]), m = 1..n_lags (Luise and Reggiannini): nu = arg(sum_m R(m)) / (pi
- * (n_lags + 1)), smoothed across frames by `alpha`. The phase at the start of the frame
- * is then phi = arg(sum_b sum_k z_b[k] e^{-2j pi nu (q_b + k)}), and the output is
+ * block b at position q_b, z_b[k] = x[q_b + k] conj(p[k]) removes the modulation. The
+ * frequency comes from one of three data-aided estimators:
+ * - LR (Luise and Reggiannini): with the autocorrelations R(m) = 1 / (L - m) sum_b sum_k
+ *   z_b[k] conj(z_b[k - m]), m = 1..n_lags, nu = arg(sum_m R(m)) / (pi (n_lags + 1));
+ *   |nu| < 1 / (n_lags + 1).
+ * - MM (Mengali and Morelli): nu = 1 / (2 pi) sum_m w(m) arg(R(m) conj(R(m - 1))), with
+ *   R(0) = 1 and the weights w(m) of the paper; |nu| < 1/2.
+ * - RB (Rife and Boorstyn): the peak of |FFT|^2 of the pilots in place (zeros elsewhere),
+ *   on n_fft points with a parabolic interpolation; |nu| < 1/2 if the pilots are contiguous.
+ * The estimate is smoothed across frames by `alpha`. The phase at the start of the frame is
+ * then phi = arg(sum_b sum_k z_b[k] e^{-2j pi nu (q_b + k)}), and the output is
  * x[n] e^{-j (2 pi nu n + phi)}. Task `correct`, sockets `in`, `out`, `nu`, `phase`.
  * Not replicable (smoothing).
  */
@@ -152,30 +160,66 @@ class Pilots
   : public Block<R, true, true>
   , public spu::tools::Interface_reset
 {
+  public:
+    enum class Method : int
+    {
+        LR = 0,
+        MM = 1,
+        RB = 2
+    };
+
   protected:
     const std::vector<std::complex<R>> pilots;
     const std::vector<size_t> positions;
     const size_t n_lags;
     const double alpha;
+    const Method method;
+    const size_t q0, n_fft; // RB: first pilot, FFT size
+    std::vector<double> w;  // MM: weights
+    std::shared_ptr<kernel::FFT<R>> fft;
+    std::vector<std::complex<R>> work;
     double nu = 0;
     bool first = true;
 
   public:
     Pilots(const size_t n, const std::vector<std::complex<R>>& pilots, const std::vector<size_t>& positions,
-           const size_t n_lags, const double alpha)
+           const size_t n_lags, const double alpha, const int method = 0, const size_t n_fft = 0)
       : Block<R, true, true>("Pilots", "correct", n, n, { "nu", "phase" })
       , pilots(pilots)
       , positions(positions)
       , n_lags(n_lags)
       , alpha(alpha)
+      , method(Method(method))
+      , q0(positions.empty() ? 0 : *std::min_element(positions.begin(), positions.end()))
+      , n_fft(n_fft)
     {
         if (pilots.empty() || positions.empty() || n_lags == 0 || n_lags >= pilots.size() || !(alpha > 0 && alpha <= 1))
             throw spu::tools::invalid_argument(
               __FILE__, __LINE__, __func__,
               "pilots and positions non-empty, 0 < 'n_lags' < number of pilots, 'alpha' in (0, 1] are required.");
+        if (method < 0 || method > 2)
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'method' has to be 0 (LR), 1 (MM) or 2 (RB).");
+        size_t span = 0;
         for (auto q : positions)
+        {
             if (q + pilots.size() > n)
                 throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "a pilot block ends after the frame.");
+            span = std::max(span, q + pilots.size() - this->q0);
+        }
+        if (this->method == Method::MM)
+        {
+            const double L = double(pilots.size()), N = double(n_lags);
+            for (size_t m = 1; m <= n_lags; m++)
+                this->w.push_back(3 * ((L - m) * (L - m + 1) - N * (L - N)) / (N * (4 * N * N - 6 * N * L + 3 * L * L - 1)));
+        }
+        if (this->method == Method::RB)
+        {
+            if (n_fft < span)
+                throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__,
+                                                   "'n_fft' has to cover the pilots, from the first to the last.");
+            this->fft = std::make_shared<kernel::FFT<R>>(n_fft);
+            this->work.resize(n_fft);
+        }
     }
 
     Pilots(const Pilots&) = default;
@@ -190,6 +234,8 @@ class Pilots
 
     size_t get_n_lags() const { return this->n_lags; }
     double get_alpha() const { return this->alpha; }
+    int get_method() const { return int(this->method); }
+    size_t get_n_fft() const { return this->n_fft; }
     double get_nu() const { return this->nu; }
     const std::vector<size_t>& get_positions() const { return this->positions; }
     const std::vector<std::complex<R>>& get_pilots() const { return this->pilots; }
@@ -200,6 +246,31 @@ class Pilots
     }
 
   protected:
+    //! Peak of |FFT|^2 of the pilots in place, with a parabolic interpolation.
+    double rife_boorstyn(const std::vector<std::vector<std::complex<double>>>& z)
+    {
+        std::fill(this->work.begin(), this->work.end(), std::complex<R>(0));
+        for (size_t b = 0; b < this->positions.size(); b++)
+            for (size_t k = 0; k < z[b].size(); k++)
+                this->work[this->positions[b] - this->q0 + k] += std::complex<R>(z[b][k]);
+        this->fft->c2c(this->work.data(), true, R(1));
+        size_t k = 0;
+        R best = -1;
+        for (size_t i = 0; i < this->n_fft; i++)
+            if (std::norm(this->work[i]) > best)
+            {
+                best = std::norm(this->work[i]);
+                k = i;
+            }
+        const double a = std::abs(this->work[(k + this->n_fft - 1) % this->n_fft]);
+        const double b = std::abs(this->work[k]);
+        const double c = std::abs(this->work[(k + 1) % this->n_fft]);
+        const double den = a - 2 * b + c;
+        const double delta = den != 0 ? 0.5 * (a - c) / den : 0;
+        const double f = (double(k) + delta) / double(this->n_fft);
+        return f - std::floor(f + 0.5); // in [-1/2, 1/2)
+    }
+
     void _process(const R* in, R* out, const size_t) override
     {
         using Cd = std::complex<double>;
@@ -208,16 +279,34 @@ class Pilots
         for (size_t b = 0; b < this->positions.size(); b++)
             for (size_t k = 0; k < L; k++)
                 z[b][k] = Cd(kernel::load<true>(in, this->positions[b] + k) * std::conj(this->pilots[k]));
-        Cd acc = 0;
-        for (size_t m = 1; m <= this->n_lags; m++)
+        double nu_frame = 0;
+        if (this->method == Method::RB)
+            nu_frame = this->rife_boorstyn(z);
+        else
         {
-            Cd r = 0;
-            for (const auto& zb : z)
-                for (size_t k = m; k < L; k++)
-                    r += zb[k] * std::conj(zb[k - m]);
-            acc += r / double(L - m);
+            std::vector<Cd> r(this->n_lags + 1, Cd(1));
+            for (size_t m = 1; m <= this->n_lags; m++)
+            {
+                Cd acc = 0;
+                for (const auto& zb : z)
+                    for (size_t k = m; k < L; k++)
+                        acc += zb[k] * std::conj(zb[k - m]);
+                r[m] = acc / double(L - m);
+            }
+            if (this->method == Method::LR)
+            {
+                Cd acc = 0;
+                for (size_t m = 1; m <= this->n_lags; m++)
+                    acc += r[m];
+                nu_frame = std::arg(acc) / (std::numbers::pi * double(this->n_lags + 1));
+            }
+            else
+            {
+                for (size_t m = 1; m <= this->n_lags; m++)
+                    nu_frame += this->w[m - 1] * std::arg(r[m] * std::conj(r[m - 1]));
+                nu_frame /= 2 * std::numbers::pi;
+            }
         }
-        const double nu_frame = std::arg(acc) / (std::numbers::pi * double(this->n_lags + 1));
         this->nu = this->first ? nu_frame : this->nu + this->alpha * (nu_frame - this->nu);
         this->first = false;
         constexpr double two_pi = 2 * std::numbers::pi;

@@ -48,3 +48,22 @@ unknown phase:
 ```python
 --8<-- "sync.py:carrier"
 ```
+
+### Choice of the pilot estimator
+
+`pilot_sync` has three estimators of the frequency, chosen by `method`; all three reach
+the Cramér-Rao bound in their range:
+
+| `method` | Range of $\nu$ (cycles per symbol) | When to choose it |
+|----------|-------------------------------------|-------------------|
+| `"lr"` (default) | $\lvert\nu\rvert < 2/(L + 2)$ | Small residual offset, after `coarse_freq` |
+| `"mm"` | $\lvert\nu\rvert < 1/2$ | Large offset, no coarse step, same cost as LR |
+| `"rb"` | $\lvert\nu\rvert < 1/2$ | Large offset, one contiguous block (an FFT per frame) |
+
+With $L = 16$ pilots, an offset of 0.15 is out of the range of LR (0.11) and wraps to a wrong
+value, while MM and RB find it. RB on blocks far apart may pick a wrong fringe of its
+periodogram at low SNR.
+
+The blind [`coarse_freq`](../reference/sync.md#r4dio.sync.coarse_freq) is the Rife and
+Boorstyn estimator applied to $x^M$ instead of the pilots.
+

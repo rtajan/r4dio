@@ -234,33 +234,53 @@ def pilot_sync(
     positions: Sequence[int],
     n_lags: Optional[int] = None,
     alpha: float = 1.0,
+    method: str = "lr",
+    n_fft: Optional[int] = None,
 ) -> spu.Socket:
-    """Estimates and removes the frequency and the phase from known pilots (Luise and Reggiannini).
+    """Estimates and removes the frequency and the phase from known pilots.
 
     Each frame, aligned (for example by [`detect`][r4dio.sync.detect]), holds the $L$ pilots
-    $p$ at each of the `positions` $q_b$. With $z_b[k] = x[q_b + k]\\,\\overline{p[k]}$,
+    $p$ at each of the `positions` $q_b$. $z_b[k] = x[q_b + k]\,\overline{p[k]}$ removes
+    the modulation, and leaves a tone at the frequency $\nu$ to estimate. With the
+    autocorrelations
 
-    $$R(m) = \\frac{1}{L - m} \\sum_b \\sum_{k=m}^{L-1} z_b[k]\\, \\overline{z_b[k-m]}, \\qquad
-    \\hat\\nu = \\frac{\\arg \\sum_{m=1}^{K} R(m)}{\\pi (K + 1)}$$
+    $$R(m) = \frac{1}{L - m} \sum_b \sum_{k=m}^{L-1} z_b[k]\, \overline{z_b[k-m]}, \quad R(0) = 1,$$
 
-    smoothed across frames by `alpha`; then the phase at the start of the frame
-    $\\hat\\varphi = \\arg \\sum_b \\sum_k z_b[k]\\, e^{-2j\\pi\\hat\\nu (q_b + k)}$, and the
-    output is $x[n]\\, e^{-j(2\\pi\\hat\\nu n + \\hat\\varphi)}$: the pilots come out as sent.
+    `method` chooses the estimator of $\nu$ (data-aided, with $K$ = `n_lags`):
+
+    | `method` | Estimator | Range of $\nu$ |
+    |----------|-----------|-----------------|
+    | `"lr"` | Luise and Reggiannini: $\hat\nu = \frac{\arg \sum_{m=1}^{K} R(m)}{\pi (K + 1)}$ | $\lvert\nu\rvert < 1/(K + 1)$ |
+    | `"mm"` | Mengali and Morelli: $\hat\nu = \frac{1}{2\pi} \sum_{m=1}^{K} w(m) \arg\left(R(m)\overline{R(m-1)}\right)$ | $\lvert\nu\rvert < 1/2$ |
+    | `"rb"` | Rife and Boorstyn: peak of the periodogram of the pilots in place | $\lvert\nu\rvert < 1/2$ |
+
+    with $w(m) = 3\frac{(L-m)(L-m+1) - K(L-K)}{K(4K^2 - 6KL + 3L^2 - 1)}$. LR and MM
+    reach the Cramér-Rao bound with $K = L/2$; MM keeps it over the whole range, LR only for
+    small offsets. RB is the maximum likelihood estimator, for the cost of an FFT; with
+    blocks far apart, its periodogram has fringes $1/\Delta q$ apart, and at low SNR the
+    peak may land on the wrong one: prefer one contiguous block. The estimate is smoothed across frames by
+    `alpha`; then the phase at the start of the frame
+    $\hat\varphi = \arg \sum_b \sum_k z_b[k]\, e^{-2j\pi\hat\nu (q_b + k)}$, and the
+    output is $x[n]\, e^{-j(2\pi\hat\nu n + \hat\varphi)}$: the pilots come out as sent.
 
     Args:
         x: IQ socket of $N$ samples per frame, one sample per symbol, `float32` or `float64`.
-        pilots: the $L \\geq 2$ known symbols of a pilot block.
+        pilots: the $L \geq 2$ known symbols of a pilot block.
         positions: start of each pilot block in the frame.
-        n_lags: number $K$ of autocorrelation lags, $1 \\leq K < L$; $L/2$ by default
-            (the best accuracy). The range is $|\\nu| < 1/(K + 1)$.
+        n_lags: number $K$ of autocorrelation lags (LR and MM), $1 \leq K < L$; $L/2$ by
+            default (the best accuracy).
         alpha: smoothing factor of the frequency, in $(0, 1]$.
+        method: `"lr"`, `"mm"` or `"rb"`.
+        n_fft: size of the FFT of RB, at least the span of the pilots (from the start of
+            the first block to the end of the last); 4 times the span, rounded up to a power
+            of 2, by default.
 
     Returns:
         The corrected signal (socket `out`), same dtype and size.
 
     Raises:
         ValueError: `x` real, empty pilots or positions, a block past the end of a frame,
-            `n_lags` or `alpha` out of range.
+            `n_lags`, `alpha`, `method` or `n_fft` out of range.
 
     Notes:
         Module `Pilots_<dtype>`, task `correct`; sockets `nu` (cycles per sample) and
@@ -275,6 +295,16 @@ def pilot_sync(
         [[0.02]] [[0.5]]
         >>> print(np.round(y.numpy.view(np.complex64)[0, 8:11], 4))
         [1.+0.j 1.+0.j 1.+0.j]
+
+        An offset of 0.3 cycle per sample is out of the range of LR with $K = 4$, not of MM:
+
+        >>> f = np.r_[p, np.ones(24)] * np.exp(2j * np.pi * 0.3 * np.arange(32))
+        >>> for m in ("lr", "mm", "rb"):
+        ...     y = r4.pilot_sync(r4.array(f.astype(np.complex64)), p, [0], method=m)
+        ...     print(m, np.round(y.task["nu"].numpy[0, 0], 3))
+        lr 0.1
+        mm 0.3
+        rb 0.3
     """
     _iq_float(x, "pilot_sync")
     n = n_samples(x, True)
@@ -286,7 +316,15 @@ def pilot_sync(
         raise ValueError("at least 2 pilots and one position, 1 <= 'n_lags' < number of pilots, 'alpha' in (0, 1].")
     if min(q) < 0 or max(q) + p.size > n:
         raise ValueError(f"a pilot block of {p.size} symbols does not fit in the frame of {n} samples.")
-    return _carrier("Pilots", "correct", x, n, p.tolist(), q, int(n_lags), float(alpha))
+    methods = {"lr": 0, "mm": 1, "rb": 2}
+    if method not in methods:
+        raise ValueError(f"'method' has to be 'lr', 'mm' or 'rb', got {method!r}.")
+    span = max(q) + p.size - min(q)
+    if n_fft is None:
+        n_fft = 1 << int(np.ceil(np.log2(4 * span))) if method == "rb" else 0
+    elif n_fft < span:
+        raise ValueError(f"'n_fft' has to cover the {span} samples of the pilots, got {n_fft}.")
+    return _carrier("Pilots", "correct", x, n, p.tolist(), q, int(n_lags), float(alpha), methods[method], int(n_fft))
 
 
 def costas(

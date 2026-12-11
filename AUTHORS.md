@@ -15,6 +15,7 @@ co-authors of the commits that brought each module.
 | `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
 | `radio_rx`, `radio_tx` | `Radio` and `Radio_USRP` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
+| `pilot_sync(method="mm" or "rb")` | `Synchronizer_Frequency_MM` and `_RB` of dvbrcs2 | Romain Tajan |
 | `ofdm_mod`, `ofdm_demod` | `OFDM_Modulater` of pyaf (5G chain) | Joachim Rosseel, Afaf Alaoui Mrani |
 | `ofdm_sync`, `channel_estimate`, `equalize` | `OFDM_Synchronizer` and `OFDM_Equalizer` of pyaf | Joachim Rosseel |
 | `channel` | `Channel_SDR` of dvbrcs2 | Romain Tajan |

@@ -117,12 +117,71 @@ def test_pilot_sync_matches_legacy_dvbs2_estimator():
     assert abs(y.task["nu"].numpy[0, 0] - legacy) < 1e-6 and abs(legacy - nu) < 1e-6
 
 
+def _mm_reference(frame, p, q, K):
+    """Mengali and Morelli, written from the paper (IEEE Trans. Commun. 1997, eq. 16 and 17)."""
+    L = p.size
+    z = [frame[b: b + L] * np.conj(p) for b in q]
+    r = [1.0] + [sum(zb[k] * np.conj(zb[k - m]) for zb in z for k in range(m, L)) / (L - m) for m in range(1, K + 1)]
+    w = [3 * ((L - m) * (L - m + 1) - K * (L - K)) / (K * (4 * K * K - 6 * K * L + 3 * L * L - 1)) for m in range(1, K + 1)]
+    return sum(w[m - 1] * np.angle(r[m] * np.conj(r[m - 1])) for m in range(1, K + 1)) / (2 * np.pi)
+
+
+@pytest.mark.parametrize("dtype", CPLX)
+@pytest.mark.parametrize("K", [None, 5])
+def test_pilot_sync_mm_matches_the_formula(K, dtype):
+    rng = np.random.default_rng(5)
+    n, L, q = 300, 24, [10, 200]
+    p = _psk(L, 4, rng, np.pi / 4)
+    s = _psk(n, 4, rng, np.pi / 4)
+    for b in q:
+        s[b: b + L] = p
+    s = (s * np.exp(2j * np.pi * 0.21 * np.arange(n) + 0.4j) + _noise(n, 12, rng)).astype(CPLX[dtype])
+    y = r4.pilot_sync(r4.array(s), p, q, n_lags=K, method="mm")
+    ref = _mm_reference(s.astype(np.complex128), p, q, L // 2 if K is None else K)
+    assert abs(y.task["nu"].numpy[0, 0] - ref) < (1e-5 if dtype == "float32" else 1e-10)
+    assert abs(ref - 0.21) < 2e-3 and y.task.module.method == 1
+
+
+@pytest.mark.parametrize("method", ["mm", "rb"])
+@pytest.mark.parametrize("nu", [-0.45, -0.2, 0.15, 0.33])
+def test_pilot_sync_wide_range(method, nu):
+    """MM and RB cover |nu| < 1/2 with one block; LR with K = L/2 only |nu| < 2 / (L + 2)."""
+    rng = np.random.default_rng(6)
+    L = 16
+    p = _psk(L, 4, rng, 0.0)
+    f = np.r_[p, _psk(48, 4, rng, 0.0)] * np.exp(2j * np.pi * nu * np.arange(L + 48) - 0.7j)
+    y = r4.pilot_sync(r4.array(f), p, [0], method=method)
+    assert abs(y.task["nu"].numpy[0, 0] - nu) < 1e-3
+    np.testing.assert_allclose(y.numpy.view(np.complex128)[0, :L], p, atol=1e-2)  # pilots as sent
+    lr = r4.pilot_sync(r4.array(f), p, [0], method="lr")
+    assert abs(lr.task["nu"].numpy[0, 0] - nu) > 1e-2
+
+
+@pytest.mark.parametrize("method", ["mm", "rb"])
+def test_pilot_sync_reaches_the_cramer_rao_bound(method):
+    """One block of 32 pilots at 10 dB, offsets over most of the range: MSE close to the CRB."""
+    rng = np.random.default_rng(7)
+    L, snr = 32, 10
+    p = _psk(L, 4, rng, np.pi / 4)
+    err = []
+    for _ in range(300):
+        nu = rng.uniform(-0.4, 0.4)
+        s = p * np.exp(2j * np.pi * nu * np.arange(L) + 1j * rng.uniform(0, 6)) + _noise(L, snr, rng)
+        err.append(r4.pilot_sync(r4.array(s), p, [0], method=method).task["nu"].numpy[0, 0] - nu)
+    crb = 3 * 10 ** (-snr / 10) / (2 * np.pi**2 * L * (L**2 - 1))
+    assert np.mean(np.square(err)) / crb < 1.4
+
+
 def test_pilot_sync_errors():
     x = r4.array(np.ones(16, dtype=np.complex64))
     with pytest.raises(ValueError, match="does not fit"):
         r4.pilot_sync(x, [1, 1, 1, 1], [14])
     with pytest.raises(ValueError, match="n_lags"):
         r4.pilot_sync(x, [1, 1, 1, 1], [0], n_lags=4)
+    with pytest.raises(ValueError, match="method"):
+        r4.pilot_sync(x, [1, 1, 1, 1], [0], method="xx")
+    with pytest.raises(ValueError, match="n_fft"):
+        r4.pilot_sync(x, [1, 1, 1, 1], [0, 8], method="rb", n_fft=8)
 
 
 # ---------------------------------------------------------------------------------- costas

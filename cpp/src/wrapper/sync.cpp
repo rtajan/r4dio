@@ -65,9 +65,11 @@ r4dio::wrapper::wrap_sync(py::module_& m)
             py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Pilots_" + d).c_str(),
                                                                                "Frequency and phase from pilots.");
             c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const std::vector<size_t>&, const size_t,
-                           const double>(),
-                  "n"_a, "pilots"_a, "positions"_a, "n_lags"_a, "alpha"_a);
+                           const double, const int, const size_t>(),
+                  "n"_a, "pilots"_a, "positions"_a, "n_lags"_a, "alpha"_a, "method"_a = 0, "n_fft"_a = 0);
             c.def_property_readonly("n_lags", &M::get_n_lags)
+              .def_property_readonly("method", &M::get_method, "0: Luise-Reggiannini, 1: Mengali-Morelli, 2: Rife-Boorstyn.")
+              .def_property_readonly("n_fft", &M::get_n_fft)
               .def_property_readonly("alpha", &M::get_alpha)
               .def_property_readonly("positions", &M::get_positions)
               .def_property_readonly("pilots", &M::get_pilots)
