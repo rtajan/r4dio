@@ -14,6 +14,7 @@ nav:
       - Synchronization: guides/sync.md
       - OFDM: guides/ofdm.md
       - Channels and SNR: guides/channels.md
+      - Measuring estimators: guides/stats.md
       - Files of samples: guides/files.md
       - Radio devices: guides/devices.md
   - API reference:
@@ -29,6 +30,7 @@ nav:
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
       - Channels: reference/channels.md
+      - Statistics: reference/monitor.md
       - Files: reference/io.md
       - Radio devices: reference/radio.md
   - Development: development.md

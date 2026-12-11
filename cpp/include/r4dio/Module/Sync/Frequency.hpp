@@ -149,7 +149,8 @@ class Freq_power
  * - MM (Mengali and Morelli): nu = 1 / (2 pi) sum_m w(m) arg(R(m) conj(R(m - 1))), with
  *   R(0) = 1 and the weights w(m) of the paper; |nu| < 1/2.
  * - RB (Rife and Boorstyn): the peak of |FFT|^2 of the pilots in place (zeros elsewhere),
- *   on n_fft points with a parabolic interpolation; |nu| < 1/2 if the pilots are contiguous.
+ *   on n_fft points, refined by Newton steps on the periodogram; |nu| < 1/2 if the pilots
+ *   are contiguous.
  * The estimate is smoothed across frames by `alpha`. The phase at the start of the frame is
  * then phi = arg(sum_b sum_k z_b[k] e^{-2j pi nu (q_b + k)}), and the output is
  * x[n] e^{-j (2 pi nu n + phi)}. Task `correct`, sockets `in`, `out`, `nu`, `phase`.
@@ -262,12 +263,35 @@ class Pilots
                 best = std::norm(this->work[i]);
                 k = i;
             }
+        // the peak of the periodogram gives the frequency to a bin; a few Newton steps on
+        // A(f) = |S(f)|^2, S(f) = sum_t z[t] e^{-2j pi f t}, give its maximum (the ML estimate)
         const double a = std::abs(this->work[(k + this->n_fft - 1) % this->n_fft]);
         const double b = std::abs(this->work[k]);
         const double c = std::abs(this->work[(k + 1) % this->n_fft]);
         const double den = a - 2 * b + c;
-        const double delta = den != 0 ? 0.5 * (a - c) / den : 0;
-        const double f = (double(k) + delta) / double(this->n_fft);
+        const double f0 = (double(k) + (den != 0 ? 0.5 * (a - c) / den : 0)) / double(this->n_fft);
+        const double step_max = 1.0 / double(this->n_fft);
+        double f = f0; // parabolic interpolation, then Newton
+        constexpr double two_pi = 2 * std::numbers::pi;
+        for (int it = 0; it < 4; it++)
+        {
+            std::complex<double> S = 0, S1 = 0, S2 = 0;
+            for (size_t b = 0; b < this->positions.size(); b++)
+                for (size_t i = 0; i < z[b].size(); i++)
+                {
+                    const double t = double(this->positions[b] - this->q0 + i);
+                    const auto v = z[b][i] * std::polar(1.0, -two_pi * f * t);
+                    S += v;
+                    S1 += std::complex<double>(0, -two_pi * t) * v;
+                    S2 += -(two_pi * t) * (two_pi * t) * v;
+                }
+            const double d1 = 2 * std::real(S1 * std::conj(S));
+            const double d2 = 2 * std::real(S2 * std::conj(S)) + 2 * std::norm(S1);
+            if (!(d2 < 0)) break; // not at a maximum: keep the bin
+            const double next = f - d1 / d2;
+            if (std::abs(next - f0) > step_max) break; // left the peak: keep the last estimate
+            f = next;
+        }
         return f - std::floor(f + 0.5); // in [-1/2, 1/2)
     }
 

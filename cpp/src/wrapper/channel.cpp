@@ -1,5 +1,8 @@
 #include "common.hpp"
 #include "r4dio/Module/Channel/Channel.hpp"
+#include "r4dio/Module/Stats/Stats.hpp"
+
+#include <pybind11/stl.h>
 
 namespace py = pybind11;
 using namespace py::literals;
@@ -37,4 +40,25 @@ r4dio::wrapper::wrap_channel(py::module_& m)
     };
     snr.template operator()<float>();
     snr.template operator()<double>();
+    auto stats = [&m]<typename R>()
+    {
+        using M = r4dio::Stats<R>;
+        py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+          m, ("Stats_" + dtype_name<R>()).c_str(), "Statistics of the values of a socket, accumulated over the frames.");
+        c.def(py::init<const size_t, const double, const size_t, const double, const double>(), "n"_a, "ref"_a,
+              "bins"_a, "lo"_a, "hi"_a);
+        c.def_property_readonly("n_in", &M::get_n_in)
+          .def_property_readonly("ref", &M::get_ref)
+          .def_property_readonly("bins", &M::get_bins)
+          .def_property_readonly("lo", &M::get_lo)
+          .def_property_readonly("hi", &M::get_hi)
+          .def_property_readonly("count", &M::get_count)
+          .def_property_readonly("mean", &M::get_mean)
+          .def_property_readonly("m2", &M::get_m2, "Sum of the squared deviations from the mean.")
+          .def_property_readonly("min", &M::get_min)
+          .def_property_readonly("max", &M::get_max)
+          .def_property_readonly("hist", &M::get_hist, "Counts: below lo, the bins, at or above hi.");
+    };
+    stats.template operator()<float>();
+    stats.template operator()<double>();
 }
