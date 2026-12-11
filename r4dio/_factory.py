@@ -89,10 +89,19 @@ def build(base: str, x: spu.Socket, iq: bool, *args):
     return mdl
 
 
-def register(task) -> None:
-    """Keep the module of `task` alive and record it in the current StreamPU context.
+def register(task, called: bool = True) -> None:
+    """Keep the module of `task` alive in the current StreamPU context.
+
+    `called`: the factory calls the task next (`task(x)`), which records the task in the
+    context itself; only the module is stored here, or a source would be recorded twice
+    among the first tasks and a sequence built from the context would hold its chain
+    twice. `False` for a task that is not called (bound with `Socket.bind`, or whose
+    socket is returned as is): the task is recorded here.
 
     Note: uses `streampu._context_manager`, a private API of pyStreamPU;
     a public entry point for extensions is to be proposed to pyStreamPU.
     """
-    spu._context_manager.store_task(task)
+    if called:
+        spu._context_manager.store_module(task.module)
+    else:
+        spu._context_manager.store_task(task)

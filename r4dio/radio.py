@@ -159,7 +159,7 @@ def radio_rx(
     s = _settings(freq=freq, rate=rate, gain=gain, bandwidth=bandwidth, antenna=antenna, agc=agc)
     mdl = cls(int(n), str(device), timeout=float(timeout), max_frames=int(max_frames), **s)
     mdl.n_frames = int(n_frames)
-    register(mdl.receive)
+    register(mdl.receive, called=False)
     return mdl.receive["out"]
 
 
@@ -229,6 +229,6 @@ def radio_tx(
     s = _settings(freq=freq, rate=rate, gain=gain, bandwidth=bandwidth, antenna=antenna, agc=agc)
     mdl = cls(n_samples(x, True), str(device), timeout=float(timeout), max_frames=int(max_frames), **s)
     mdl.n_frames = n_frames(x)
-    register(mdl.send)
+    register(mdl.send, called=False)
     mdl.send["in"].bind(x)
     return mdl.send
