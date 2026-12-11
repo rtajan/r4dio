@@ -31,3 +31,17 @@ print(f"{e.task.module.snr:.1f} dB")  # -0.1 dB
 spu.Task.call_auto_exec = True
 assert abs(snr_10 - 10) < 0.3 and abs(e.task.module.snr) < 0.3
 assert np.fromfile("rx.cf32", np.complex64).size == 20 * n_sym
+
+# --8<-- [start:sources]
+# the frequency response of a filter, measured with a chirp that sweeps the whole band
+y = r4.chirp(4096, f0=-0.5, f1=0.5, period=4096, dtype="float64")
+h = r4.design.lowpass(63, 0.1)
+filtered = r4.fir(y, h)
+gain = np.abs(filtered.numpy[0].view(np.complex128)[63:])  # after the transient
+nu = -0.5 + np.arange(63, 4096) / 4096  # the frequency of each sample of the sweep
+print(f"{gain[np.argmin(np.abs(nu))]:.2f} at 0, {gain[np.argmin(np.abs(nu - 0.3))]:.3f} at 0.3")  # 1.00 at 0, 0.001 at 0.3
+
+w = r4.noise(10_000, power=0.1, seed=7)  # circular white Gaussian noise, power 0.1
+print(round(float(np.mean(np.abs(w.numpy[0].view(np.complex64)) ** 2)), 2))  # 0.1
+# --8<-- [end:sources]
+assert abs(gain[np.argmin(np.abs(nu))] - 1) < 0.02 and gain[np.argmin(np.abs(nu - 0.3))] < 0.01

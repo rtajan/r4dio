@@ -14,7 +14,7 @@ nav:
       - Synchronization: guides/sync.md
       - Demodulation and front end: guides/receiver.md
       - OFDM: guides/ofdm.md
-      - Channels and SNR: guides/channels.md
+      - Channels, SNR and test signals: guides/channels.md
       - Measuring estimators: guides/stats.md
       - Files of samples: guides/files.md
       - Radio devices: guides/devices.md
@@ -34,6 +34,7 @@ nav:
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
       - Channels: reference/channels.md
+      - Test signals: reference/sources.md
       - Statistics: reference/monitor.md
       - Files: reference/io.md
       - SigMF recordings: reference/sigmf.md

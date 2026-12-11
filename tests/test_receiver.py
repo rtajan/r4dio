@@ -328,3 +328,46 @@ def test_ppm_errors():
         r4.ppm_demod(r4.array(np.ones(10)), 4)
     with pytest.raises(ValueError, match="IQ"):
         r4.ppm_mod(r4.array(np.ones(4, np.complex64)), 2)
+
+
+# -------------------------------------------------------------------------------- sources
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("iq", [False, True])
+def test_noise_power_seed_reset_and_live_power(dtype, iq):
+    y = r4.noise(50_000, power=2.0, iq=iq, seed=4, dtype=dtype, n_frames=2)
+    v = _out(y, iq, dtype)
+    assert v.size == 100_000 and r4.is_iq(y) == iq
+    assert np.mean(np.abs(v) ** 2) == pytest.approx(2.0, rel=0.02)
+    if iq:
+        assert np.mean(v.real**2) == pytest.approx(1.0, rel=0.03)
+    y.task.module.reset()
+    y.task.exec()
+    np.testing.assert_array_equal(_out(y, iq, dtype), v)
+    y.task.module.power = 0.0
+    y.task.exec()
+    assert np.all(y.numpy == 0)
+    assert not y.task.replicable
+
+
+def test_chirp_frequency_and_continuity():
+    T = 400
+    y = r4.chirp(300, f0=-0.1, f1=0.2, period=T, fs=1.0, dtype="float64")
+    y.task.module.reset()  # the source ran once when it was built
+    parts = []
+    for _ in range(4):  # 1200 samples, 3 sweeps, across frame boundaries
+        y.task.exec()
+        parts.append(_out(y, True, "float64"))
+    z = np.concatenate(parts)
+    f = np.diff(np.unwrap(np.angle(z))) / (2 * np.pi)
+    t = np.arange(f.size) % T
+    np.testing.assert_allclose(f, -0.1 + 0.3 * t / T, atol=1e-9)
+    np.testing.assert_allclose(np.abs(z), 1.0)
+
+
+def test_sources_errors():
+    with pytest.raises(ValueError, match="power"):
+        r4.noise(8, power=-1)
+    with pytest.raises(ValueError, match="period"):
+        r4.chirp(8, 0, 0.1, period=0)
+    with pytest.raises(TypeError):
+        r4.noise(8, dtype="int32")

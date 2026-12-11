@@ -3,6 +3,7 @@
 #include "r4dio/Module/Demod/Demod.hpp"
 #include "r4dio/Module/Modem/PPM.hpp"
 #include "r4dio/Module/Multirate/CIC.hpp"
+#include "r4dio/Module/Source/Test_sources.hpp"
 
 namespace py = pybind11;
 using namespace py::literals;
@@ -56,6 +57,37 @@ r4dio::wrapper::wrap_receiver(py::module_& m)
         c.def_property_readonly("sps", &M::get_sps);
         def_block_properties<M>(c);
     };
+    auto sources = [&m]<typename R>()
+    {
+        {
+            using M = r4dio::Chirp<R>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Chirp_" + dtype_name<R>()).c_str(),
+                                                                               "Source of a linear chirp.");
+            c.def(py::init<const size_t, const double, const double, const size_t, const R>(), "n"_a, "nu0"_a, "nu1"_a,
+                  "period"_a, "amplitude"_a);
+            c.def_property_readonly("n_out", &M::get_n_out)
+              .def_property_readonly("period", &M::get_period)
+              .def_property_readonly("nu0", &M::get_nu0)
+              .def_property_readonly("nu1", &M::get_nu1)
+              .def_property_readonly("amplitude", &M::get_amplitude)
+              .def_property_readonly_static("iq_out", [](py::object) { return M::iq_out; });
+        }
+        auto noise = [&m]<bool IQ>()
+        {
+            using M = r4dio::Noise<R, IQ>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, class_name<R, IQ>("Noise").c_str(),
+                                                                               "Source of white Gaussian noise.");
+            c.def(py::init<const size_t, const R, const uint64_t>(), "n"_a, "power"_a, "seed"_a);
+            c.def_property("power", &M::get_power, &M::set_power, "Power; a change applies from the next frame.")
+              .def_property_readonly("seed", &M::get_seed)
+              .def_property_readonly("n_out", &M::get_n_out)
+              .def_property_readonly_static("iq_out", [](py::object) { return M::iq_out; });
+        };
+        noise.template operator()<false>();
+        noise.template operator()<true>();
+    };
+    sources.template operator()<float>();
+    sources.template operator()<double>();
     ppm_mod.template operator()<float>();
     ppm_mod.template operator()<double>();
     iq_only.template operator()<float>();

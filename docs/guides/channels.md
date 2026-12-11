@@ -1,4 +1,4 @@
-# Channels and SNR
+# Channels, SNR and test signals
 
 The examples of this page assume `import numpy as np`, `import streampu as spu` and
 `import r4dio as r4`; each one runs as written in the tests.
@@ -37,3 +37,15 @@ the estimate of short frames.
 The estimate of each frame is on the sockets `snr` (dB), `signal` and `noise` of the task,
 so that a probe or a breakpoint can read it, and the last one on the module
 (`e.task.module.snr`).
+
+## Test signals
+
+[`chirp`](../reference/sources.md#r4dio.sources.chirp) sweeps the frequency linearly
+from `f0` to `f1`, again and again, with a continuous phase: through a filter or a radio, the
+magnitude of the output along the sweep is the frequency response.
+[`noise`](../reference/sources.md#r4dio.sources.noise) is a white Gaussian noise, real or
+circular IQ, whose power can change while running.
+
+```python
+--8<-- "channels.py:sources"
+```
