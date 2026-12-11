@@ -11,8 +11,11 @@ from . import _cpp
 _FLOAT_DTYPES = ("float32", "float64")
 
 
+_MARK = "_r4dio_iq"  # attribute set on a socket by r4dio.as_iq / r4dio.as_real
+
+
 def producer_iq(x: spu.Socket) -> Optional[bool]:
-    """Return whether `x` holds an IQ signal, when the task that produces it tells.
+    """Return whether `x` holds an IQ signal, when the module that produces it tells.
 
     Sockets produced by an R4DIO module know whether they are real or IQ (attribute `iq_out`
     of the module). For any other socket (spu.array, StreamPU operators...) the answer is
@@ -25,24 +28,30 @@ def producer_iq(x: spu.Socket) -> Optional[bool]:
     return getattr(type(mdl), "iq_out", None)
 
 
+def known_iq(x: spu.Socket) -> Optional[bool]:
+    """Real/IQ mode of `x` told by its producer or by a mark (as_iq / as_real), else None."""
+    inferred = producer_iq(x)
+    return inferred if inferred is not None else getattr(x, _MARK, None)
+
+
 def resolve_iq(x: spu.Socket, iq: Optional[bool]) -> bool:
-    """Real/IQ mode of `x`: the given `iq`, else the one of its producer.
+    """Real/IQ mode of `x`: the given `iq`, else the one known for `x`.
 
     Raises:
-        ValueError: if the mode is unknown, or contradicts the producer of `x`.
+        ValueError: if the mode is unknown, or contradicts what is known of `x`.
     """
-    inferred = producer_iq(x)
+    known = known_iq(x)
     if iq is None:
-        if inferred is None:
+        if known is None:
             msg = (
                 f"cannot tell whether the socket '{x.name}' holds a real or an IQ signal: "
-                "pass iq=True (interleaved I/Q) or iq=False (real)."
+                "mark it once with r4.as_iq(x) or r4.as_real(x), or pass iq=True or iq=False."
             )
             raise ValueError(msg)
-        return inferred
-    if inferred is not None and bool(iq) != inferred:
-        kind = "IQ" if inferred else "real"
-        msg = f"the socket '{x.name}' holds a {kind} signal (iq={inferred}), but iq={iq} was given."
+        return known
+    if known is not None and bool(iq) != known:
+        kind = "an IQ" if known else "a real"
+        msg = f"the socket '{x.name}' holds {kind} signal (iq={known}), but iq={iq} was given."
         raise ValueError(msg)
     return bool(iq)
 

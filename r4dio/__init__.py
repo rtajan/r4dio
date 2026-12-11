@@ -1,18 +1,22 @@
 """R4DIO: Real-time Accelerated DSP and I/Q Operations.
 
-Signal processing and SDR modules for StreamPU. A signal is either real (one value per
-sample) or IQ (two interleaved values I, Q per sample) in float32 or float64 sockets.
+Signal processing and software-defined radio modules for StreamPU. A signal is either real
+(one value per sample) or IQ (two interleaved values I, Q per sample) in `float32` or
+`float64` sockets. Each function builds a module, connects it to its input socket and
+returns its output socket:
 
     import streampu as spu
     import r4dio as r4
 
-    y = r4.abs2(x, iq=True)
+    x = r4.array(z)  # z: complex numpy array, x: IQ socket
+    y = r4.fir(x, h)
 """
 
 from . import _cpp
 from .filter import delay, fir, pad
 from .operation import abs2
+from .signal import array, as_iq, as_real, is_iq
 
 __version__ = "0.0.1"
 
-__all__ = ["abs2", "delay", "fir", "pad"]
+__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "delay", "fir", "pad"]
