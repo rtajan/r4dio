@@ -2,6 +2,7 @@
 completeness (every public function documented with an example, every example shown)."""
 
 import doctest
+import inspect
 import importlib.util
 import re
 import runpy
@@ -35,10 +36,23 @@ def test_example_runs(script, tmp_path, monkeypatch, restore_auto_exec):
 
 
 def _public_functions():
-    return [getattr(r4, name) for name in r4.__all__]
+    """Functions of r4.__all__, and the public functions of the submodules it lists (r4.design...)."""
+    funcs = []
+    for name in r4.__all__:
+        obj = getattr(r4, name)
+        if inspect.ismodule(obj):
+            funcs += [f for n, f in inspect.getmembers(obj, inspect.isfunction)
+                      if not n.startswith("_") and f.__module__ == obj.__name__]
+        else:
+            funcs.append(obj)
+    return funcs
 
 
-@pytest.mark.parametrize("func", _public_functions(), ids=r4.__all__)
+FUNCS = _public_functions()
+IDS = [f"{f.__module__.removeprefix('r4dio.')}.{f.__name__}" for f in FUNCS]
+
+
+@pytest.mark.parametrize("func", FUNCS, ids=IDS)
 def test_docstring_examples(func, tmp_path, monkeypatch, restore_auto_exec):
     """The examples of the docstrings run and print what they show."""
     monkeypatch.chdir(tmp_path)  # some examples write files
@@ -51,7 +65,7 @@ def test_docstring_examples(func, tmp_path, monkeypatch, restore_auto_exec):
     assert runner.summarize(verbose=False).failed == 0
 
 
-@pytest.mark.parametrize("func", _public_functions(), ids=r4.__all__)
+@pytest.mark.parametrize("func", FUNCS, ids=IDS)
 def test_public_function_is_documented(func):
     """Every public function has a complete docstring and an entry in the reference."""
     doc = func.__doc__ or ""

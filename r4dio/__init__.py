@@ -12,13 +12,16 @@ returns its output socket:
     y = r4.fir(x, h)
 """
 
-from . import _cpp
-from .filter import convolve, delay, fir, pad
+from . import _cpp, design, multirate
+from .filter import convolve, delay, farrow, fir, pad
+from .gain import agc, normalize
 from .io import sink_file, source_file
+from .mixing import nco, shift
+from .multirate import decimate, interpolate, resample
 from .operation import abs, abs2, add, angle, conj, div, imag, mul, mul_conj, real, sub, to_iq  # noqa: A004
 from .signal import array, as_iq, as_real, is_iq
 from .spectral import fft, ifft, irfft, rfft
 
 __version__ = "0.0.1"
 
-__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "abs", "angle", "real", "imag", "conj", "to_iq", "add", "sub", "mul", "div", "mul_conj", "delay", "fir", "pad", "convolve", "fft", "ifft", "rfft", "irfft", "sink_file", "source_file"]
+__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "abs", "angle", "real", "imag", "conj", "to_iq", "add", "sub", "mul", "div", "mul_conj", "delay", "fir", "pad", "convolve", "farrow", "resample", "decimate", "interpolate", "shift", "nco", "normalize", "agc", "design", "multirate", "fft", "ifft", "rfft", "irfft", "sink_file", "source_file"]

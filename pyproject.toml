@@ -24,7 +24,7 @@ license-files = [
 dependencies = ["streampu", "numpy"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "scipy"]  # scipy: references of the tests only
 docs = [
   "mkdocs",
   "mkdocs-material",

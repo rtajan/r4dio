@@ -1,6 +1,6 @@
-"""Filters of real or IQ signals: FIR, integer delay, padding, convolution.
+"""Filters of real or IQ signals: FIR, integer and fractional delay, padding, convolution.
 
-FIR and delay keep their memory from one frame to the next: a signal cut into frames is
+FIR, delay and fractional delay keep their memory from one frame to the next: a signal cut into frames is
 filtered as if it were one long signal, and `y.task.module.reset()` clears the memory.
 Because of this memory, their tasks are not replicable: they go in a sequence, or a
 pipeline stage, of one thread.
@@ -212,3 +212,42 @@ def convolve(
     mdl.n_frames = n_frames(a)
     register(mdl.convolve)
     return mdl.convolve(a, b)
+
+
+def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None) -> spu.Socket:
+    """Delays a signal by $1 + \\mu$ samples, $\\mu$ fractional, by a Farrow interpolator.
+
+    $$y[n] = \\big((s_1[n]\\, \\mu + s_2[n])\\, \\mu + x[n-1]\\big) \\approx x(n - 1 - \\mu)$$
+
+    with $s_1 = (x[n-3] - x[n-2] - x[n-1] + x[n]) / 2$ and
+    $s_2 = (-x[n-3] + 3x[n-2] - x[n-1] - x[n]) / 2$: the piecewise parabolic interpolator
+    (Farrow structure, $\\alpha = 1/2$) of dvbs2 and qpsk. $\\mu = 0$ gives $x[n-1]$ and
+    $\\mu = 1$ gives $x[n-2]$ exactly.
+
+    Args:
+        x: input socket, real or IQ, `float32` or `float64`.
+        mu: fractional delay, in $[0, 1]$.
+        iq: real/IQ mode of `x`, optional when known.
+
+    Returns:
+        The delayed signal, same dtype, size and real/IQ mode.
+
+    Raises:
+        ValueError: `mu` outside $[0, 1]$, or unknown real/IQ mode.
+
+    Notes:
+        Module `Farrow_<dtype>_<iq|real>`, task `filter`, sockets `in` and `out`. Not
+        replicable (memory of 3 samples). `y.task.module.mu` can be changed between two
+        frames. Accurate for signals well below the Nyquist frequency (oversampled).
+
+    Examples:
+        >>> x = r4.array(np.array([0.0, 1.0, 2.0, 3.0, 4.0]))
+        >>> print(r4.farrow(x, 0.5).numpy)  # a ramp: 1.5, 2.5 once the 3 first samples are past
+        [[ 0.    -0.125  0.375  1.5    2.5  ]]
+    """
+    iq = resolve_iq(x, iq)
+    if not 0 <= mu <= 1:
+        raise ValueError(f"'mu' has to be in [0, 1], got {mu}.")
+    mdl = build("Farrow", x, iq, n_samples(x, iq), float(mu))
+    register(mdl.filter)
+    return mdl.filter(x)

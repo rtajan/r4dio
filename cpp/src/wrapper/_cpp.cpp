@@ -15,4 +15,5 @@ PYBIND11_MODULE(_cpp, m)
     r4dio::wrapper::wrap_filter(m);
     r4dio::wrapper::wrap_io(m);
     r4dio::wrapper::wrap_spectral(m);
+    r4dio::wrapper::wrap_mixing(m);
 }

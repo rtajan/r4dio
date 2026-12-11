@@ -2,6 +2,8 @@
 #include "r4dio/Module/Filter/Convolve.hpp"
 #include "r4dio/Module/Filter/Delay.hpp"
 #include "r4dio/Module/Filter/FIR.hpp"
+#include "r4dio/Module/Filter/Farrow.hpp"
+#include "r4dio/Module/Multirate/Resampler.hpp"
 #include "r4dio/Module/Filter/Padding.hpp"
 
 namespace py = pybind11;
@@ -66,4 +68,25 @@ r4dio::wrapper::wrap_filter(py::module_& m)
     convolve.template operator()<double, false, true>();
     convolve.template operator()<double, true, false>();
     convolve.template operator()<double, true, true>();
+
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Resampler<R, IQ>;
+          py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+            m, class_name<R, IQ>("Resampler").c_str(), "Rational resampler (polyphase FIR), continuous across frames.");
+          c.def(py::init<const size_t, const size_t, const size_t, const std::vector<R>&>(), "n_in"_a, "up"_a, "down"_a, "h"_a);
+          c.def_property_readonly("up", &M::get_up).def_property_readonly("down", &M::get_down).def_property_readonly("h", &M::get_h);
+          def_block_properties<M>(c);
+      });
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Farrow<R, IQ>;
+          py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+            m, class_name<R, IQ>("Farrow").c_str(), "Fractional delay of 1 + mu samples (piecewise parabolic Farrow).");
+          c.def(py::init<const size_t, const double>(), "n"_a, "mu"_a);
+          c.def_property("mu", &M::get_mu, &M::set_mu, "Fractional part of the delay; a change applies from the next frame.");
+          def_block_properties<M>(c);
+      });
 }

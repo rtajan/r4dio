@@ -10,6 +10,7 @@ nav:
       - Filters: guides/filters.md
       - Operations: guides/operations.md
       - Fourier transforms: guides/spectral.md
+      - Radio front end: guides/radio.md
       - Files of samples: guides/files.md
   - API reference:
       - reference/index.md
@@ -17,6 +18,10 @@ nav:
       - Filters: reference/filters.md
       - Operations: reference/operations.md
       - Fourier transforms: reference/spectral.md
+      - Filter design: reference/design.md
+      - Sampling rate: reference/multirate.md
+      - Oscillator and shift: reference/mixing.md
+      - Gain: reference/gain.md
       - Files: reference/io.md
   - Development: development.md
 

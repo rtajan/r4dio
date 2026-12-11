@@ -12,3 +12,5 @@
 ::: r4dio.filter.pad
 
 ::: r4dio.filter.convolve
+
+::: r4dio.filter.farrow

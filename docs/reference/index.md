@@ -12,7 +12,11 @@ import r4dio as r4
 ```
 
 - [Signals](signals.md): `array`, `as_iq`, `as_real`, `is_iq`
-- [Filters](filters.md): `fir`, `delay`, `pad`, `convolve`
+- [Filters](filters.md): `fir`, `delay`, `pad`, `convolve`, `farrow`
 - [Fourier transforms](spectral.md): `fft`, `ifft`, `rfft`, `irfft`
+- [Filter design](design.md): `r4.design.lowpass`, `rrc`, `rc`
+- [Sampling rate](multirate.md): `resample`, `decimate`, `interpolate`
+- [Oscillator and shift](mixing.md): `nco`, `shift`
+- [Gain](gain.md): `normalize`, `agc`
 - [Operations](operations.md): `abs`, `abs2`, `angle`, `real`, `imag`, `conj`, `to_iq`, `add`, `sub`, `mul`, `div`, `mul_conj`
 - [Files](io.md): `source_file`, `sink_file`
