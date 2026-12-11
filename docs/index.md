@@ -20,6 +20,7 @@ several threads.
 | Signals | `array`, `as_iq`, `as_real`, `is_iq` | [Concepts](concepts.md) |
 | Filters | `fir`, `delay`, `pad` | [Filters](guides/filters.md) |
 | Operations | `abs2` | [Operations](guides/operations.md) |
+| Files | `source_file`, `sink_file` | [Files of samples](guides/files.md) |
 
 R4DIO is young: the families above grow step by step (multirate filters, FFT,
 synchronization, radios and files...). Every function of this site is tested, and so is

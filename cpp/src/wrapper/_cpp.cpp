@@ -13,4 +13,5 @@ PYBIND11_MODULE(_cpp, m)
     m.doc() = "R4DIO modules implemented in C++ (internal: use the factories of the r4dio package).";
     r4dio::wrapper::wrap_operation(m);
     r4dio::wrapper::wrap_filter(m);
+    r4dio::wrapper::wrap_io(m);
 }

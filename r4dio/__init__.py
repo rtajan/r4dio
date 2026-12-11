@@ -14,9 +14,10 @@ returns its output socket:
 
 from . import _cpp
 from .filter import delay, fir, pad
+from .io import sink_file, source_file
 from .operation import abs2
 from .signal import array, as_iq, as_real, is_iq
 
 __version__ = "0.0.1"
 
-__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "delay", "fir", "pad"]
+__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "delay", "fir", "pad", "sink_file", "source_file"]

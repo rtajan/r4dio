@@ -39,8 +39,9 @@ def _public_functions():
 
 
 @pytest.mark.parametrize("func", _public_functions(), ids=r4.__all__)
-def test_docstring_examples(func, restore_auto_exec):
+def test_docstring_examples(func, tmp_path, monkeypatch, restore_auto_exec):
     """The examples of the docstrings run and print what they show."""
+    monkeypatch.chdir(tmp_path)  # some examples write files
     finder = doctest.DocTestFinder(recurse=False)
     runner = doctest.DocTestRunner(optionflags=doctest.NORMALIZE_WHITESPACE)
     tests = finder.find(func, globs={"np": np, "spu": spu, "r4": r4})

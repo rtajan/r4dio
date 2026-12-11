@@ -58,6 +58,7 @@ for_each_variant(F&& f)
 
 void wrap_operation(py::module_& m);
 void wrap_filter(py::module_& m);
+void wrap_io(py::module_& m);
 
 } // namespace wrapper
 } // namespace r4dio

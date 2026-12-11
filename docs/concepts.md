@@ -86,7 +86,7 @@ A StreamPU `Sequence` on several threads, or a pipeline stage on several threads
 each thread its own copy (clone) of every module, and each copy processes only some of the
 frames. That is right for a module **without memory** (`abs2`, `pad`), which is
 **replicable**. It would be wrong for a module **with memory**: each copy would see only
-part of the signal. Such modules (`fir`, `delay`) are **not replicable**, and StreamPU
+part of the signal. Such modules (`fir`, `delay`, `source_file`, `sink_file`) are **not replicable**, and StreamPU
 refuses to put them on several threads.
 
 ```python
