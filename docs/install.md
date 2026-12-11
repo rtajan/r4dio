@@ -1,16 +1,20 @@
 # Installation
 
 R4DIO is not published on PyPI yet: it is built from its sources, against the `streampu`
-package (pyStreamPU) installed in the same environment.
+package (pyStreamPU) installed in the same environment. For now, pyStreamPU is taken from
+[github.com/rtajan/pystreampu](https://github.com/rtajan/pystreampu) (branch `develop`), built from
+its sources (a few minutes).
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install streampu numpy scikit-build-core pybind11
-.venv/bin/pip install --no-build-isolation .
+.venv/bin/pip install "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"
+.venv/bin/pip install numpy scikit-build-core pybind11
+.venv/bin/pip install --no-build-isolation --no-deps .
 ```
 
 `--no-build-isolation` is required: R4DIO has to be compiled against the very `streampu`
-that it will run with, not against another copy downloaded for the build.
+that it will run with, not against another copy downloaded for the build. `--no-deps` keeps pip
+from building pyStreamPU again from GitHub: it is already installed by the first line.
 
 A C++20 compiler and CMake are needed.
 
@@ -25,7 +29,7 @@ found when R4DIO is built:
 | `uhd`, native driver of the USRP | UHD 4 | `R4DIO_UHD`, off | GPLv3 |
 
 ```bash
-.venv/bin/pip install --no-build-isolation -C cmake.define.R4DIO_UHD=ON .  # native UHD
+.venv/bin/pip install --no-build-isolation --no-deps -C cmake.define.R4DIO_UHD=ON .  # native UHD
 ```
 
 `r4.radio.drivers()` lists the drivers of the installed build. The SoapySDR modules are

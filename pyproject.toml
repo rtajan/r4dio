@@ -1,5 +1,6 @@
 [build-system]
-requires = ["scikit-build-core>=0.10", "pybind11>=3.0", "streampu"]
+# pyStreamPU comes, for now, from github.com/rtajan/pystreampu (branch develop)
+requires = ["scikit-build-core>=0.10", "pybind11>=3.0", "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -21,7 +22,7 @@ license-files = [
   "licenses/pybind11/LICENSE",
   "licenses/pocketfft/LICENSE.md",
 ]
-dependencies = ["streampu", "numpy"]
+dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@develop", "numpy"]
 
 [project.optional-dependencies]
 test = ["pytest", "scipy"]  # scipy: references of the tests only
