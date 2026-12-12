@@ -14,14 +14,43 @@ from . import _cpp
 from ._factory import build, known_iq, n_frames, n_samples, register, resolve_iq
 
 
+def _known_fields(preamble) -> tuple[np.ndarray, list[int], list[int]]:
+    """Known symbols, their positions (in symbols) and their fields: from one preamble, or from
+    a list of (position, symbols) pairs."""
+    items = list(preamble) if not isinstance(preamble, np.ndarray) else None
+    is_fields = (
+        items is not None
+        and len(items) > 0
+        and all(isinstance(f, (tuple, list)) and len(f) == 2 and np.ndim(f[1]) == 1 for f in items)
+        and all(isinstance(f[0], (int, np.integer)) for f in items)
+    )
+    if not is_fields:
+        p = np.asarray(preamble, dtype=np.complex128).ravel()
+        return p, list(range(p.size)), [0] * p.size
+    syms, pos, fields = [], [], []
+    for f, (start, values) in enumerate(items):
+        v = np.asarray(values, dtype=np.complex128).ravel()
+        if start < 0 or v.size == 0:
+            raise ValueError("a known field is (position >= 0, non-empty symbols).")
+        syms.append(v)
+        pos += list(range(int(start), int(start) + v.size))
+        fields += [f] * v.size
+    if len(set(pos)) != len(pos):
+        raise ValueError("the known fields overlap.")
+    return np.concatenate(syms), pos, fields
+
+
 def detect(
     x: spu.Socket,
-    preamble: Sequence[complex],
+    preamble: Sequence,
     sps: int = 1,
     threshold: float = 0.0,
     iq: Optional[bool] = None,
     method: str = "ncc",
     n_lags: Optional[int] = None,
+    nu_max: float = 0.05,
+    n_nu: int = 128,
+    correct: bool = True,
 ) -> spu.Socket:
     r"""Finds a known sequence (preamble) in each frame and outputs the frames aligned on it.
 
@@ -47,9 +76,26 @@ def detect(
     3 dB at low SNR: use it when the offset is too large for the plain score
     ($|\nu| L s_{ps} \gtrsim 0.3$).
 
+    The known symbols can also be spread over the frame, in several fields (a preamble,
+    blocks of pilots, a postamble): `preamble=[(0, pre), (40, pilots), (200, post)]`, each
+    field given by its position in symbols and its symbols. The plain score then sums over
+    all of them (and the differential one over the lags inside each field). Two more methods
+    use fields far apart, which a frequency offset makes turn one from the other:
+
+    - `method="chiani"` combines the fields without their phase, with $c_f$ the correlation
+      of field $f$ (the sum above restricted to it): $s[d] = \left(\sum_f |c_f|\right)^2 /
+      \left(\sum_i |x_d[i]|^2 \sum_i |p[i]|^2\right)$. Each field must stay short enough
+      for the plain score, $|\nu| L_f s_{ps} \lesssim 0.3$.
+    - `method="jda"` searches the offset and the frequency together: the plain score of the
+      symbols turned by $e^{2j\pi\nu\, \mathrm{pos}_i}$, maximized over a grid of `n_nu`
+      frequencies of $[-\nu_{max}, \nu_{max})$. It costs `n_nu` times the plain score, keeps
+      its gain over all the fields, and gives the frequency (socket `nu`); with `correct`,
+      the output frames are corrected by it.
+
     Args:
         x: input socket of $N$ samples per frame, real or IQ, `float32` or `float64`.
-        preamble: the $L$ known symbols (complex or real).
+        preamble: the $L$ known symbols (complex or real), or a list of known fields
+            `(position, symbols)`, the position in symbols from the start of the frame.
         sps: samples per symbol of the preamble: it is looked for at $d$, $d + s_{ps}$...
         threshold: smallest best score of a detection; below it, the frame is skipped
             (StreamPU's `processing_aborted`: the next tasks are not executed for this
@@ -57,24 +103,32 @@ def detect(
             execution (`n_frames = 1`): StreamPU skips the whole execution, the other
             frames included.
         iq: real/IQ mode of `x`, optional when known.
-        method: `"ncc"` (normalized cross-correlation) or `"dncc"` (differential, for a
-            frequency offset).
-        n_lags: number $K$ of lags of the differential score, $1 \leq K < L$; $L/4$ by
-            default (at least 1).
+        method: `"ncc"` (normalized cross-correlation), `"dncc"` (differential, for a
+            frequency offset), `"chiani"` (fields combined without their phase) or `"jda"`
+            (joint search of the offset and of the frequency, IQ only).
+        n_lags: number $K$ of lags of the differential score, $1 \leq K < L$ (the length of
+            the longest field); $L/4$ by default (at least 1).
+        nu_max: `"jda"`: largest frequency searched, in cycles per sample, in (0, 0.5].
+        n_nu: `"jda"`: number of frequencies of the grid; its step $2\nu_{max}/n_\nu$ has to
+            be small before $1/\mathrm{span}$ (span of the known symbols, in samples).
+        correct: `"jda"`: correct the output frames by the frequency found.
 
     Returns:
         The aligned frames (socket `out`), one frame late, same dtype, size and mode.
 
     Raises:
-        ValueError: empty or null preamble, preamble longer than a frame, `sps < 1`,
-            a threshold with several frames per execution, unknown `method`, `n_lags` out
-            of range, or unknown real/IQ mode.
+        ValueError: empty or null preamble, preamble longer than a frame, overlapping
+            fields, `sps < 1`, a threshold with several frames per execution, unknown
+            `method`, `n_lags` out of range, `"jda"` on a real signal or with `nu_max`,
+            `n_nu` out of range, or unknown real/IQ mode.
 
     Notes:
         Module `Detector_<dtype>_<iq|real>`, task `detect`. The other output sockets are
         reached through the task: `score` ($s[d]$ for each $d$), `offset` (best $d$,
-        int32), `peak` (best score) and `phase` (phase of the correlation at $d$, in
-        radians: the phase of the signal relative to the preamble). Not replicable
+        int32), `peak` (best score), `phase` (phase of the correlation at $d$, in
+        radians: the phase of the signal relative to the preamble; of the first field
+        for `"chiani"`) and `nu` (frequency found by `"jda"`, in cycles per sample; 0
+        otherwise). Not replicable
         (memory of one frame); `n_skipped` counts the skipped frames.
 
     Examples:
@@ -102,9 +156,25 @@ def detect(
         ...     print(m, t["offset"].numpy[1, 0], round(float(t["peak"].numpy[1, 0]), 2))
         ncc 34 0.14
         dncc 40 1.0
+
+        A preamble and a postamble 100 symbols apart, with a frequency offset of 0.0123:
+        the phase turns by 7.7 radians from one to the other. The plain score loses half of
+        its peak, Chiani keeps most of it, and JDA all of it and finds the frequency:
+
+        >>> pre, post = np.exp(1j * np.pi / 2 * rng.integers(0, 4, (2, 16)))
+        >>> f = rng.standard_normal(160) * (1 + 0j)
+        >>> f[30:46], f[130:146] = pre, post
+        >>> f = f * np.exp(2j * np.pi * 0.0123 * np.arange(160))
+        >>> x = r4.array(np.tile(f, 2).reshape(2, -1).astype(np.complex64), n_frames=2)
+        >>> for m in ("ncc", "chiani", "jda"):
+        ...     t = r4.detect(x, [(0, pre), (100, post)], method=m, n_nu=64).task
+        ...     print(m, t["offset"].numpy[1, 0], round(float(t["peak"].numpy[1, 0]), 2), t["nu"].numpy[1, 0])
+        ncc 30 0.49 0.0
+        chiani 30 0.88 0.0
+        jda 30 1.0 0.0125
     """
     iq = resolve_iq(x, iq)
-    p = np.asarray(preamble, dtype=np.complex128).ravel()
+    p, pos, fields = _known_fields(preamble)
     if p.size == 0 or not np.any(p):
         raise ValueError("the preamble has to contain at least one non-null value.")
     if sps < 1:
@@ -114,17 +184,28 @@ def detect(
         raise ValueError(
             "a threshold needs one frame per execution: a skipped frame would skip the other frames of the execution."
         )
-    if (p.size - 1) * sps + 1 > n:
-        raise ValueError(f"the preamble spans {(p.size - 1) * sps + 1} samples, more than a frame ({n}).")
-    if method not in ("ncc", "dncc"):
-        raise ValueError(f"'method' has to be 'ncc' or 'dncc', got {method!r}.")
-    if method == "ncc":
-        n_lags = 0
+    span = max(pos) * sps + 1
+    if span > n:
+        raise ValueError(f"the preamble spans {span} samples, more than a frame ({n}).")
+    methods = {"ncc": 0, "dncc": 0, "chiani": 1, "jda": 2}
+    if method not in methods:
+        raise ValueError(f"'method' has to be 'ncc', 'dncc', 'chiani' or 'jda', got {method!r}.")
+    if method == "dncc":
+        longest = max(fields.count(f) for f in set(fields))
+        n_lags = max(1, longest // 4) if n_lags is None else int(n_lags)
+        if not 1 <= n_lags < longest:
+            raise ValueError(f"'n_lags' has to be in [1, {longest - 1}], got {n_lags}.")
     else:
-        n_lags = max(1, p.size // 4) if n_lags is None else int(n_lags)
-        if not 1 <= n_lags < p.size:
-            raise ValueError(f"'n_lags' has to be in [1, {p.size - 1}], got {n_lags}.")
-    mdl = build("Detector", x, iq, n, p.tolist(), int(sps), float(threshold), n_lags)
+        n_lags = 0
+    if method == "jda":
+        if not iq:
+            raise ValueError("method='jda' searches a frequency: it needs an IQ signal.")
+        if not 0 < nu_max <= 0.5 or int(n_nu) < 1:
+            raise ValueError(f"'nu_max' has to be in (0, 0.5] and 'n_nu' at least 1, got {nu_max} and {n_nu}.")
+    mdl = build(
+        "Detector", x, iq, n, p.tolist(), pos, fields, int(sps), float(threshold), n_lags, methods[method],
+        float(nu_max), int(n_nu), bool(correct),
+    )
     register(mdl.detect)
     return mdl.detect(x)[0]
 

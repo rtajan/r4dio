@@ -60,3 +60,24 @@ evm = np.sqrt(np.mean(np.abs(last - ref) ** 2))
 assert abs(c.task["nu"].numpy[0, 0] / sps - 0.002) < 2e-5, c.task["nu"].numpy
 assert evm < 0.2, evm
 assert np.allclose(last[:, :32], preamble, atol=0.3)  # no ambiguity left: the preamble is back in place
+
+# --8<-- [start:fields]
+# frames of 200 symbols: a preamble, two blocks of pilots and a postamble, the known fields
+pre, pil, post = (np.exp(1j * np.pi / 2 * rng.integers(0, 4, k) + 1j * np.pi / 4) for k in (16, 4, 16))
+fields = [(0, pre), (60, pil), (120, pil), (180, post)]  # (position in symbols, symbols)
+burst = np.exp(1j * np.pi / 2 * rng.integers(0, 4, (4, n_sym)) + 1j * np.pi / 4)
+for pos, sym in fields:
+    burst[:, pos : pos + len(sym)] = sym
+rx_b = np.roll(burst.ravel(), 37) * np.exp(2j * np.pi * 0.004 * np.arange(burst.size))  # 0.72 turn per frame
+rx_b += 0.3 * (rng.standard_normal(rx_b.size) + 1j * rng.standard_normal(rx_b.size))
+
+x = r4.array(rx_b.reshape(4, n_sym).astype(np.complex64), n_frames=4)
+f = r4.detect(x, fields, method="jda", nu_max=0.01, n_nu=100)  # offset and frequency together
+t = f.task
+print(t["offset"].numpy[1:, 0], t["nu"].numpy[1:, 0])  # [37 37 37], about 0.004 (grid step 0.0002)
+
+for m in ("ncc", "chiani"):  # the plain score loses the coherence of the fields, not Chiani
+    print(m, np.round(r4.detect(x, fields, method=m).task["peak"].numpy[1:, 0], 2))  # about 0.15, 0.85
+# --8<-- [end:fields]
+
+assert np.all(t["offset"].numpy[1:, 0] == 37) and np.allclose(t["nu"].numpy[1:, 0], 0.004, atol=3e-4)

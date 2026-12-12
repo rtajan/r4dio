@@ -225,3 +225,179 @@ def test_gardner_errors():
         r4.gardner(r4.array(np.ones((2, 8), dtype=np.complex64), n_frames=2), 2)
     with pytest.raises(ValueError, match="bandwidth"):
         r4.gardner(x, 2, bandwidth=0)
+
+
+# ------------------------------------------------- detect: known fields, Chiani and JDA (lot B)
+
+
+def _fields_frame(rng, n, fields, nu=0.0, start=0, noise=0.0):
+    """A frame of random QPSK whose known fields (position, symbols) start at `start`."""
+    f = np.exp(1j * np.pi / 2 * rng.integers(0, 4, n) + 1j * np.pi / 4)
+    for pos, sym in fields:
+        f[start + pos : start + pos + len(sym)] = sym
+    f = f * np.exp(2j * np.pi * nu * np.arange(n) + 0.7j)
+    return f + noise * (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+
+
+def _scores(frame, fields, **kw):
+    """Scores of detect over [previous frame = `frame`, current frame = zeros]."""
+    x = r4.array(np.stack([frame, np.zeros_like(frame)]).astype(np.complex128), n_frames=2)
+    return r4.detect(x, fields, **kw).task
+
+
+def _known(rng, n):
+    return np.exp(1j * np.pi / 2 * rng.integers(0, 4, n) + 1j * np.pi / 4)
+
+
+def _flat(fields):
+    pos = np.concatenate([np.arange(p, p + len(s)) for p, s in fields])
+    return pos, np.concatenate([np.asarray(s) for _, s in fields])
+
+
+@pytest.mark.parametrize("method", ["ncc", "chiani", "jda"])
+def test_fields_scores_match_numpy(method):
+    rng = np.random.default_rng(10)
+    fields = [(0, _known(rng, 12)), (30, _known(rng, 4)), (70, _known(rng, 10))]
+    frame = _fields_frame(rng, 200, fields, nu=0.004, start=17, noise=0.3)
+    t = _scores(frame, fields, method=method, nu_max=0.02, n_nu=16, correct=False)
+    pos, p = _flat(fields)
+    x = np.r_[frame, np.zeros(200)]
+    nus = -0.02 + 0.04 * np.arange(16) / 16
+    for d in (0, 17, 50, 120):
+        v = x[d + pos]
+        e = np.sum(np.abs(v) ** 2) * np.sum(np.abs(p) ** 2)
+        if method == "ncc":
+            ref = abs(np.vdot(p, v)) ** 2 / e
+        elif method == "chiani":
+            ref = sum(abs(np.vdot(s, x[d + q : d + q + len(s)])) for q, s in fields) ** 2 / e
+        else:
+            ref = max(abs(np.vdot(p * np.exp(2j * np.pi * nu * pos), v)) ** 2 for nu in nus) / e
+        np.testing.assert_allclose(t["score"].numpy[1, d], ref, rtol=1e-9)
+    assert t["offset"].numpy[1, 0] == 17
+
+
+def test_one_field_at_zero_is_the_preamble():
+    rng = np.random.default_rng(11)
+    p = _known(rng, 20)
+    frame = _fields_frame(rng, 120, [(0, p)], start=33, noise=0.2)
+    a = _scores(frame, p)
+    b = _scores(frame, [(0, p)])
+    np.testing.assert_array_equal(a["score"].numpy, b["score"].numpy)
+    for m in ("dncc",):
+        np.testing.assert_array_equal(_scores(frame, p, method=m)["score"].numpy,
+                                      _scores(frame, [(0, p)], method=m)["score"].numpy)
+
+
+def test_fields_dncc_lags_stay_inside_each_field():
+    rng = np.random.default_rng(12)
+    fields = [(0, _known(rng, 8)), (40, _known(rng, 8))]
+    frame = _fields_frame(rng, 160, fields, nu=0.05, start=9)
+    t = _scores(frame, fields, method="dncc", n_lags=2)
+    x = np.r_[frame, np.zeros(160)]
+    d = 9
+    ref = 0
+    for m in (1, 2):
+        c, ex, ep = 0, 0, 0
+        for q, s in fields:
+            s = np.asarray(s)
+            v = x[d + q : d + q + len(s)]
+            dv, ds = v[m:] * np.conj(v[:-m]), s[m:] * np.conj(s[:-m])
+            c, ex, ep = c + np.vdot(ds, dv), ex + np.sum(np.abs(dv) ** 2), ep + np.sum(np.abs(ds) ** 2)
+        ref += abs(c) ** 2 / (ex * ep) / 2
+    np.testing.assert_allclose(t["score"].numpy[1, d], ref, rtol=1e-9)
+    assert t["offset"].numpy[1, 0] == 9
+
+
+def test_jda_finds_and_corrects_the_frequency():
+    rng = np.random.default_rng(13)
+    fields = [(0, _known(rng, 16)), (60, _known(rng, 8)), (180, _known(rng, 16))]
+    frame = _fields_frame(rng, 400, fields, nu=0.0081, start=25, noise=0.1)
+    nu_max, n_nu = 0.02, 400  # a step of 1e-4
+    t = _scores(frame, fields, method="jda", nu_max=nu_max, n_nu=n_nu)
+    assert t["offset"].numpy[1, 0] == 25
+    assert abs(t["nu"].numpy[1, 0] - 0.0081) <= 1e-4
+    y = t["out"].numpy[1].view(np.complex128)
+    nu = t["nu"].numpy[1, 0]
+    np.testing.assert_allclose(y, np.r_[frame, np.zeros(400)][25:425] * np.exp(-2j * np.pi * nu * np.arange(400)))
+    raw = _scores(frame, fields, method="jda", nu_max=nu_max, n_nu=n_nu, correct=False)
+    np.testing.assert_allclose(raw["out"].numpy[1].view(np.complex128), np.r_[frame, np.zeros(400)][25:425])
+
+
+def test_chiani_and_jda_keep_their_peak_with_a_frequency_offset():
+    """Two fields 150 symbols apart turned by nu: the plain score drops, not these two."""
+    rng = np.random.default_rng(14)
+    fields = [(0, _known(rng, 16)), (150, _known(rng, 16))]
+    frame = _fields_frame(rng, 300, fields, nu=1 / 300, start=40, noise=0.1)  # half a turn
+    peaks = {m: _scores(frame, fields, method=m)["peak"].numpy[1, 0] for m in ("ncc", "chiani", "jda")}
+    assert peaks["ncc"] < 0.3 and peaks["chiani"] > 0.8 and peaks["jda"] > 0.9
+
+
+def test_fields_errors():
+    x = r4.array(np.zeros((1, 50), dtype=np.complex64))
+    with pytest.raises(ValueError, match="overlap"):
+        r4.detect(x, [(0, [1, 1, 1]), (2, [1, 1])])
+    with pytest.raises(ValueError, match="more than a frame"):
+        r4.detect(x, [(0, [1, 1]), (49, [1, 1])])
+    with pytest.raises(ValueError, match="IQ signal"):
+        r4.detect(spu.array(np.zeros((1, 50), dtype=np.float32)), [1, -1], method="jda", iq=False)
+    with pytest.raises(ValueError, match="nu_max"):
+        r4.detect(x, [1, -1], method="jda", nu_max=0.7)
+    with pytest.raises(ValueError, match="'method'"):
+        r4.detect(x, [1, -1], method="glrt")
+
+
+# ---------------------------------------------- the modules replaced (dvbrcs2, ported in Python)
+
+
+def _dvbrcs2_jda(burst, n_sym, pre, pilots, start_of_pilots, post, start_of_post, nf=128, f_max=0.05):
+    """Synchronizer_Frame_JDA of dvbrcs2 (positions in symbols): its score over (frequency, d)."""
+    cmn = len(burst) - n_sym + 1
+    fr = -f_max + 2 * np.arange(nf) * f_max / nf
+    norm2 = np.sum(np.abs(pre) ** 2) + np.sum(np.abs(pilots) ** 2) * len(start_of_pilots) + np.sum(np.abs(post) ** 2)
+    score = np.zeros((nf, cmn))
+    for f, nu in enumerate(fr):
+        b = burst * np.exp(-2j * np.pi * nu * np.arange(len(burst)))
+        for d in range(cmn):
+            num, den = 0, 0
+            for start, sym in [(0, pre)] + [(s, pilots) for s in start_of_pilots] + [(start_of_post, post)]:
+                v = b[d + start : d + start + len(sym)]
+                num += np.sum(v * np.conj(sym))
+                den += np.sum(np.abs(v) ** 2)
+            score[f, d] = abs(num) ** 2 / (den * norm2)
+    return score
+
+
+def test_same_score_as_dvbrcs2_jda():
+    rng = np.random.default_rng(15)
+    pre, pilots, post = _known(rng, 12), _known(rng, 4), _known(rng, 12)
+    starts, start_post, n_sym = [30, 60], 90, 102
+    fields = [(0, pre), (30, pilots), (60, pilots), (90, post)]
+    burst = _fields_frame(rng, 130, fields, nu=0.011, start=14, noise=0.2)
+    ref = _dvbrcs2_jda(burst, n_sym, pre, pilots, starts, post, start_post)
+    t = _scores(burst, fields, method="jda")  # nu_max=0.05, n_nu=128: the grid of dvbrcs2
+    np.testing.assert_allclose(t["score"].numpy[1, : ref.shape[1]], ref.max(axis=0), rtol=1e-9)
+    f, d = np.unravel_index(np.argmax(ref), ref.shape)
+    assert t["offset"].numpy[1, 0] == d == 14
+    np.testing.assert_allclose(t["nu"].numpy[1, 0], -0.05 + 0.1 * f / 128)
+
+
+def _dvbrcs2_chiani(burst, n_sym, pre, post, start_of_post):
+    """Synchronizer_Frame_Chiani of dvbrcs2: |correlation of the preamble| + |of the postamble|."""
+    cmn = len(burst) - n_sym
+    score = [abs(np.vdot(pre, burst[d : d + len(pre)])) + abs(np.vdot(post, burst[d + start_of_post : d + start_of_post + len(post)]))
+             for d in range(cmn)]
+    return int(np.argmax(score))
+
+
+def test_same_offset_as_dvbrcs2_chiani():
+    """Chiani of dvbrcs2 does not normalize its score (constant-modulus signals): over bursts
+    with noise and a frequency offset, both find the same offset."""
+    rng = np.random.default_rng(16)
+    for trial in range(20):
+        pre, post = _known(rng, 16), _known(rng, 16)
+        fields = [(0, pre), (100, post)]
+        start = int(rng.integers(0, 30))
+        burst = _fields_frame(rng, 150, fields, nu=float(rng.uniform(-0.01, 0.01)), start=start, noise=0.3)
+        d_ref = _dvbrcs2_chiani(burst, 116, pre, post, 100)
+        t = _scores(burst, fields, method="chiani")
+        assert t["offset"].numpy[1, 0] == d_ref == start
