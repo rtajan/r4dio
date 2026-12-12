@@ -24,6 +24,12 @@ the frame size:
 --8<-- "delay_and_padding.py:delay"
 ```
 
+With `max_delay`, the delay can change while the sequence runs, between 0 and `max_delay`
+(`y.task.module.n_delay = k`, from the next frame), to align two branches whose lag is
+measured on the fly. A fractional delay is the job of
+[`farrow`](../reference/filters.md#r4dio.filter.farrow): parabolic by default, cubic
+(Lagrange) with `order=3`, closer to the ideal delay for a signal less oversampled.
+
 ## Convolving each frame
 
 [`convolve`](../reference/filters.md#r4dio.filter.convolve) convolves each frame alone,

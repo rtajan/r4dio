@@ -163,3 +163,43 @@ def test_pipeline_keeps_the_filter_memory(tmp_path):
     z = bits[0::2] + 1j * bits[1::2]
     ref = np.convolve(z, h)[: len(z)][-n:]
     np.testing.assert_allclose(final, ref.view(np.float64), atol=1e-12)
+
+
+# ------------------------------------------------------------------ variants: cubic Farrow, variable delay
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("iq", [False, True])
+def test_farrow_cubic_is_lagrange(dtype, iq):
+    rng = np.random.default_rng(10)
+    z = rng.standard_normal(400) + (1j * rng.standard_normal(400) if iq else 0)
+    mu = 0.37
+    data = z.astype(np.complex64 if dtype == np.float32 else np.complex128) if iq else z.astype(dtype)
+    y = r4.farrow(r4.array(data.reshape(4, -1), n_frames=4), mu, order=3)
+    d = 1 + mu
+    h = [-(d - 1) * (d - 2) * (d - 3) / 6, d * (d - 2) * (d - 3) / 2, -d * (d - 1) * (d - 3) / 2, d * (d - 1) * (d - 2) / 6]
+    ref = sum(c * np.r_[np.zeros(k), z[: z.size - k]] for k, c in enumerate(h))
+    out = y.numpy.view(np.complex64 if dtype == np.float32 else np.complex128).ravel() if iq else y.numpy.ravel()
+    np.testing.assert_allclose(out, ref, atol=1e-4 if dtype == np.float32 else 1e-10)
+
+
+def test_farrow_cubic_beats_parabolic_on_a_fast_tone():
+    t = np.arange(4000)
+    nu, mu = 0.2, 0.5
+    x = r4.array(np.exp(2j * np.pi * nu * t))
+    ideal = np.exp(2j * np.pi * nu * (t - 1 - mu))[10:]
+    err = {o: np.abs(r4.farrow(x, mu, order=o).numpy[0].view(np.complex128)[10:] - ideal).max() for o in (2, 3)}
+    assert err[3] < 0.7 * err[2]  # 0.051 against 0.089
+
+
+def test_variable_delay_changes_while_running():
+    x = r4.array(np.arange(1.0, 9.0).reshape(1, -1))  # 1..8 per frame
+    y = r4.delay(x, 2, max_delay=10)
+    np.testing.assert_array_equal(y.numpy[0], [0, 0, 1, 2, 3, 4, 5, 6])
+    y.task.module.n_delay = 5
+    y.task.exec()
+    np.testing.assert_array_equal(y.numpy[0], [4, 5, 6, 7, 8, 1, 2, 3])
+    with pytest.raises(Exception):
+        y.task.module.n_delay = 11
+    with pytest.raises(ValueError, match="max_delay"):
+        r4.delay(x, 4, max_delay=3)
+    with pytest.raises(ValueError, match="order"):
+        r4.farrow(x, 0.5, order=4)

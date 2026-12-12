@@ -59,7 +59,7 @@ def fir(x: spu.Socket, h: Sequence[float], iq: Optional[bool] = None) -> spu.Soc
     return mdl.filter(x)
 
 
-def delay(x: spu.Socket, d: int, iq: Optional[bool] = None) -> spu.Socket:
+def delay(x: spu.Socket, d: int, iq: Optional[bool] = None, max_delay: Optional[int] = None) -> spu.Socket:
     """Delays a real or IQ signal by an integer number of samples.
 
     $$y[n] = x[n-d]$$
@@ -72,26 +72,42 @@ def delay(x: spu.Socket, d: int, iq: Optional[bool] = None) -> spu.Socket:
         d: delay in samples, `d >= 0`.
         iq: `True` if `x` holds interleaved I/Q samples, `False` if it is real. Optional
             when `x` comes from an R4DIO module or is marked (`r4.as_iq`, `r4.array`).
+        max_delay: with it, the delay can change while running, between 0 and `max_delay`
+            (`y.task.module.n_delay = k`, applied from the next frame); without it, the delay
+            is fixed.
 
     Returns:
         The delayed signal: same size, dtype and real/IQ mode as `x`.
 
     Raises:
-        ValueError: if `d` is negative, or if the real/IQ mode of `x` is unknown.
+        ValueError: if `d` is negative or above `max_delay`, or if the real/IQ mode of `x` is
+            unknown.
 
     Notes:
         Module `Delay_<dtype>_<iq|real>`, task `delay`, sockets `in` and `out`; the delay
-        is the property `n_delay` of the module. Not replicable (memory).
+        is the property `n_delay` of the module. Not replicable (memory). With `max_delay`:
+        module `Variable_delay_<dtype>_<iq|real>`, property `n_delay` (settable); it remembers
+        `max_delay` samples, so a change of delay takes the samples already received.
 
     Examples:
         >>> x = r4.array(np.array([1.0, 2.0, 3.0, 4.0]))
         >>> print(r4.delay(x, 2).numpy)
         [[0. 0. 1. 2.]]
+        >>> y = r4.delay(x, 0, max_delay=4)  # a delay that can change
+        >>> y.task.module.n_delay = 3
+        >>> y.task.exec()  # the second frame, 1 2 3 4 again
+        >>> print(y.numpy)
+        [[2. 3. 4. 1.]]
     """
     iq = resolve_iq(x, iq)
     if d < 0:
         raise ValueError(f"the delay has to be positive or null, got {d}.")
-    mdl = build("Delay", x, iq, n_samples(x, iq), int(d))
+    if max_delay is not None:
+        if not d <= max_delay:
+            raise ValueError(f"the delay {d} has to be <= 'max_delay' ({max_delay}).")
+        mdl = build("Variable_delay", x, iq, n_samples(x, iq), int(d), int(max_delay))
+    else:
+        mdl = build("Delay", x, iq, n_samples(x, iq), int(d))
     register(mdl.delay)
     return mdl.delay(x)
 
@@ -214,7 +230,7 @@ def convolve(
     return mdl.convolve(a, b)
 
 
-def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None) -> spu.Socket:
+def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None, order: int = 2) -> spu.Socket:
     """Delays a signal by $1 + \\mu$ samples, $\\mu$ fractional, by a Farrow interpolator.
 
     $$y[n] = \\big((s_1[n]\\, \\mu + s_2[n])\\, \\mu + x[n-1]\\big) \\approx x(n - 1 - \\mu)$$
@@ -228,12 +244,17 @@ def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None) -> spu.Socket:
         x: input socket, real or IQ, `float32` or `float64`.
         mu: fractional delay, in $[0, 1]$.
         iq: real/IQ mode of `x`, optional when known.
+        order: 2 for the piecewise parabolic interpolator above, 3 for the cubic Lagrange
+            interpolator on the same 4 samples (exact on polynomials of degree 3, closer to
+            the ideal delay for signals less oversampled, at the cost of 4 products per
+            sample instead of 3).
 
     Returns:
         The delayed signal, same dtype, size and real/IQ mode.
 
     Raises:
-        ValueError: `mu` outside $[0, 1]$, or unknown real/IQ mode.
+        ValueError: `mu` outside $[0, 1]$, `order` other than 2 or 3, or unknown real/IQ
+            mode.
 
     Notes:
         Module `Farrow_<dtype>_<iq|real>`, task `filter`, sockets `in` and `out`. Not
@@ -244,10 +265,15 @@ def farrow(x: spu.Socket, mu: float, iq: Optional[bool] = None) -> spu.Socket:
         >>> x = r4.array(np.array([0.0, 1.0, 2.0, 3.0, 4.0]))
         >>> print(r4.farrow(x, 0.5).numpy)  # a ramp: 1.5, 2.5 once the 3 first samples are past
         [[ 0.    -0.125  0.375  1.5    2.5  ]]
+        >>> x = r4.array(np.arange(6.0) ** 3)  # a cubic: exact with order=3
+        >>> print(r4.farrow(x, 0.5, order=3).numpy[0, 3:])  # 1.5^3, 2.5^3, 3.5^3
+        [ 3.375 15.625 42.875]
     """
     iq = resolve_iq(x, iq)
     if not 0 <= mu <= 1:
         raise ValueError(f"'mu' has to be in [0, 1], got {mu}.")
-    mdl = build("Farrow", x, iq, n_samples(x, iq), float(mu))
+    if order not in (2, 3):
+        raise ValueError(f"'order' has to be 2 or 3, got {order}.")
+    mdl = build("Farrow" if order == 2 else "Farrow_cubic", x, iq, n_samples(x, iq), float(mu))
     register(mdl.filter)
     return mdl.filter(x)

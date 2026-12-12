@@ -10,6 +10,7 @@ co-authors of the commits that brought each module.
 | `source_file`, `sink_file` | `Radio_user` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `resample`, `decimate`, `interpolate` | `Filter_UPFIR` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
 | `farrow` | `Filter_Farrow` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
+| `delay(..., max_delay=)` | `Variable_delay` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
 | `design.rrc` | `Filter_RRC` of dvbs2 and qpsk | Mathieu Léonardon, Romain Tajan |
 | `shift`, `nco` | `Multiplier_sine` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |

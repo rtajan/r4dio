@@ -89,4 +89,23 @@ r4dio::wrapper::wrap_filter(py::module_& m)
           c.def_property("mu", &M::get_mu, &M::set_mu, "Fractional part of the delay; a change applies from the next frame.");
           def_block_properties<M>(c);
       });
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Farrow_cubic<R, IQ>;
+          py::class_<M, r4dio::Farrow<R, IQ>> c(
+            m, class_name<R, IQ>("Farrow_cubic").c_str(), "Fractional delay of 1 + mu samples (cubic Lagrange).");
+          c.def(py::init<const size_t, const double>(), "n"_a, "mu"_a);
+      });
+    for_each_variant(
+      [&m]<typename R, bool IQ>()
+      {
+          using M = r4dio::Variable_delay<R, IQ>;
+          py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+            m, class_name<R, IQ>("Variable_delay").c_str(), "Integer delay that can change while running.");
+          c.def(py::init<const size_t, const size_t, const size_t>(), "n"_a, "delay"_a, "max_delay"_a);
+          c.def_property("n_delay", &M::get_delay, &M::set_delay, "Delay in samples; a change applies from the next frame.")
+            .def_property_readonly("max_delay", &M::get_max_delay);
+          def_block_properties<M>(c);
+      });
 }
