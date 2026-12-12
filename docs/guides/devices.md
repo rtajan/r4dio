@@ -28,6 +28,12 @@ The socket `ovf` of the task counts, for each frame, the overflows of the device
 were lost because the chain did not keep up. The socket `time` gives the time of the first
 sample of the frame, as the device counts it.
 
+While `exec()` runs, the thread is in StreamPU and not in Python: the `KeyboardInterrupt`
+of Python is only raised when `exec()` returns, which a radio without `max_frames` never
+does. Call `spu.Signal_handler.init()` before `exec()`: StreamPU then catches Ctrl+C itself,
+stops the sequence or the pipeline, and `exec()` returns, so that the script ends and the
+device is released.
+
 ## An FM receiver
 
 A broadcast FM receiver: the radio, the selection of the station, the FM demodulator with

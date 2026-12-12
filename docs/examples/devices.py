@@ -20,7 +20,8 @@ with spu.pipeline(buffer_size=4) as pipe:  # described here, run later
 
 rx = y.task.module  # settings of the radio, changed while the pipeline runs
 threading.Timer(0.2, lambda: setattr(rx, "gain", 0.0)).start()  # 10 dB less after 0.2 s
-pipe.exec()  # returns after max_frames frames (or after rx.stop(), from any thread)
+spu.Signal_handler.init()  # Ctrl+C stops the pipeline
+pipe.exec()  # returns after max_frames frames, after rx.stop() (from any thread) or after Ctrl+C
 # --8<-- [end:receive]
 
 power = np.fromfile("power.f32", np.float32).reshape(40, -1).mean(axis=1)

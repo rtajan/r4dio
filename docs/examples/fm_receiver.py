@@ -26,6 +26,7 @@ with spu.pipeline(buffer_size=8) as pipe:
         a = r4.decimate(d, 5, r4.design.lowpass(129, 15e3 / 240e3, "kaiser", 8.0))  # 48 kHz, up to 15 kHz
         play = r4.audio_out(a, 48_000, device=speaker)
         r4.sink_file(a, "audio.f32")  # and a copy in a file
+spu.Signal_handler.init()  # Ctrl+C stops the pipeline
 pipe.exec()
 # --8<-- [end:receiver]
 
