@@ -52,7 +52,8 @@ r4dio::wrapper::wrap_sync(py::module_& m)
           .def_property_readonly("detector_gain", &M::get_detector_gain)
           .def_property_readonly("period", &M::get_period, "Current symbol period, in samples.")
           .def_property_readonly("n_skipped", &M::get_n_skipped, "Frames skipped for lack of symbols.")
-          .def_property_readonly("queue_size", &M::get_queue_size, "Symbols waiting in the queue.");
+          .def_property_readonly("queue_size", &M::get_queue_size, "Symbols waiting in the queue.")
+          .def_property("hold", &M::get_hold, &M::set_hold, "Symbols over which the period is held (1: every symbol).");
         def_block_properties<M>(c);
     };
     gardner.template operator()<float>();

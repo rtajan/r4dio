@@ -13,7 +13,7 @@ co-authors of the commits that brought each module.
 | `delay(..., max_delay=)` | `Variable_delay` of dvbs2 | Mathieu Léonardon, Adrien Cassagne, Romain Tajan |
 | `design.rrc` | `Filter_RRC` of dvbs2 and qpsk | Mathieu Léonardon, Romain Tajan |
 | `shift`, `nco` | `Multiplier_sine` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
-| `gardner` | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
+| `gardner` (and its `hold`, from `Synchronizer_Gardner_ultra_osf2`) | `Synchronizer_timing` and `Synchronizer_Gardner` of dvbs2 and dvbrcs2 | Romain Tajan, Adrien Cassagne, Mathieu Léonardon |
 | `radio_rx`, `radio_tx` | `Radio` and `Radio_USRP` of dvbs2 | Adrien Cassagne, Mathieu Léonardon, Romain Tajan |
 | `pilot_sync` | `Synchronizer_Luise_Reggiannini` of dvbs2 and dvbrcs2 | Adrien Cassagne, Romain Tajan, Mathieu Léonardon |
 | `pilot_sync(method="mm" or "rb")` | `Synchronizer_Frequency_MM` and `_RB` of dvbrcs2 | Romain Tajan |

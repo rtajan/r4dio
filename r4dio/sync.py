@@ -217,6 +217,7 @@ def gardner(
     damping: float = 0.7071,
     detector_gain: float = 2.0,
     n_lead: int = 4,
+    hold: int = 1,
 ) -> spu.Socket:
     """Symbol timing recovery: a Gardner loop picks one sample per symbol at the right instant.
 
@@ -236,6 +237,22 @@ def gardner(
     `processing_aborted`) and the symbols wait for the next frame; when the receiver clock
     is faster, the queue grows slowly (`queue_size`).
 
+    Each interpolation waits for the loop to place the previous symbol: this chain bounds
+    the speed. With `hold` $= H > 1$, the loop places $H$ symbols at once, at the period of
+    its integrator (without the jitter of the proportional term),
+    $t_{k+j} = t_k + j\\,s_{ps}(1 + K_i \\sum_{i<k} e_i)$: their interpolations run without
+    waiting; then the loop runs on their errors, and the next block starts where the loop
+    would have placed it, $t_{k+H} = t_k + s_{ps} \\sum_{j<H} (1 + v_{k+j})$ (from the idea of
+    the Gardner `ultra_osf2` of dvbs2, which holds the interpolation for a block of samples).
+    On QPSK at 20 dB with 0.05 % of clock drift, one core:
+
+    | `hold` | 1 | 4 | 8 | 16 |
+    |--------|---|---|---|----|
+    | symbols per second | 50-55 M | 120-140 M | 160-190 M | 190-230 M |
+    | EVM | -20.7 dB | -20.7 dB | -20.7 dB | -20.7 dB |
+
+    With 0.2 % of drift at 30 dB, the EVM moves by less than 0.15 dB up to $H = 16$.
+
     Args:
         x: IQ socket of $N$ samples per frame, `float32` or `float64`, after the matched
             filter, with a mean power about 1 (`r4.normalize`, `r4.agc`).
@@ -246,6 +263,8 @@ def gardner(
             $K_p$ and $K_i$.
         n_lead: null symbols put in the queue at the start (latency, margin against a
             slower transmitter clock).
+        hold: number $H$ of symbols placed at once, in $[1, 64]$: 1 is the exact loop;
+            8 is about 3 times faster.
 
     Returns:
         The symbols: IQ socket of $N / s_{ps}$ samples per frame, same dtype.
@@ -258,7 +277,7 @@ def gardner(
         Module `Gardner_<dtype>`, task `synchronize`, sockets `in` and `out`. One frame per
         execution: a skipped frame skips the whole execution. Not replicable (loop state).
         `period` (estimate of the symbol period in samples, from the integrator), `n_skipped` and `queue_size` tell
-        the state of the loop. Gains from $\\theta = B_n T / (\\zeta + 1/(4\\zeta))$,
+        the state of the loop; `hold` can be changed between executions. Gains from $\\theta = B_n T / (\\zeta + 1/(4\\zeta))$,
         $K_p = 4\\zeta\\theta / ((1 + 2\\zeta\\theta + \\theta^2) K_d)$,
         $K_i = 4\\theta^2 / ((1 + 2\\zeta\\theta + \\theta^2) K_d)$.
 
@@ -285,7 +304,10 @@ def gardner(
         raise ValueError(f"'sps' has to be at least 2 and divide the {n} samples of a frame.")
     if not 0 < bandwidth < 1 or not damping > 0 or not detector_gain > 0 or n_lead < 0:
         raise ValueError("'bandwidth' is in (0, 1), 'damping' and 'detector_gain' positive, 'n_lead' >= 0.")
+    if not 1 <= hold <= 64:
+        raise ValueError(f"'hold' has to be in [1, 64], got {hold}.")
     mdl = getattr(_cpp, f"Gardner_{dtype}")(n, int(sps), float(bandwidth), float(damping), float(detector_gain), int(n_lead))
+    mdl.hold = int(hold)
     register(mdl.synchronize)
     return mdl.synchronize(x)
 

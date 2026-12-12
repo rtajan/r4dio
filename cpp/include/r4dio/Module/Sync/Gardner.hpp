@@ -38,6 +38,7 @@ class Gardner : public Block<R, true, true>, public spu::tools::Interface_reset
   protected:
     using C = std::complex<R>;
     const size_t sps, n_lead;
+    size_t hold = 1; // symbols over which the period is held
     const double bandwidth, damping, detector_gain;
     double kp, ki;
     // state
@@ -46,7 +47,8 @@ class Gardner : public Block<R, true, true>, public spu::tools::Interface_reset
     double integ;        // integrator of the loop filter
     double period;       // current symbol period, in samples
     C prev;              // previous symbol
-    std::deque<C> queue; // symbols waiting to go out
+    std::vector<C> queue; // symbols waiting to go out, from queue[head]
+    size_t head;
     size_t n_skipped;
 
     static size_t n_symbols(const size_t n, const size_t sps)
@@ -104,10 +106,17 @@ class Gardner : public Block<R, true, true>, public spu::tools::Interface_reset
         this->period = double(this->sps);
         this->prev = 0;
         this->queue.assign(this->n_lead, C(0));
+        this->head = 0;
         this->n_skipped = 0;
     }
 
     size_t get_sps() const { return this->sps; }
+    size_t get_hold() const { return this->hold; }
+    void set_hold(const size_t h)
+    {
+        if (h < 1 || h > 64) throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'hold' has to be in [1, 64].");
+        this->hold = h;
+    }
     size_t get_n_lead() const { return this->n_lead; }
     double get_bandwidth() const { return this->bandwidth; }
     double get_damping() const { return this->damping; }
@@ -115,44 +124,96 @@ class Gardner : public Block<R, true, true>, public spu::tools::Interface_reset
     //! Estimate of the symbol period, in samples: the integral part of the loop (without its jitter).
     double get_period() const { return double(this->sps) * (1 + this->integ); }
     size_t get_n_skipped() const { return this->n_skipped; }
-    size_t get_queue_size() const { return this->queue.size(); }
+    size_t get_queue_size() const { return this->queue.size() - this->head; }
 
   protected:
     void _process(const R* in, R* out, const size_t) override
     {
         auto cin = reinterpret_cast<const C*>(in);
         this->buf.insert(this->buf.end(), cin, cin + this->n_in);
-        const double half = double(this->sps) / 2;
-        while (this->t + 2 < double(this->buf.size()))
+        // the loop runs on the state in locals: a chain of dependencies from one symbol to the next
+        const C* x = this->buf.data();
+        const double sps_d = double(this->sps), end = double(this->buf.size()) - 2;
+        const double kp = this->kp, ki = this->ki;
+        const double half = sps_d / 2;
+        double t = this->t, integ = this->integ, period = this->period;
+        C prev = this->prev;
+        auto interp = [x](const double pos) {
+            const auto i = size_t(pos); // pos >= 1
+            const R mu = R(pos - double(i));
+            const C xm = x[i - 1], x0 = x[i], x1 = x[i + 1], x2 = x[i + 2];
+            const C c2 = R(0.5) * (x2 - x1 - x0 + xm);
+            const C c1 = R(0.5) * (-x2 + R(3) * x1 - x0 - xm);
+            return (c2 * mu + c1) * mu + x0;
+        };
+        this->queue.reserve(this->queue.size() + this->n_in / this->sps + 2);
+        const size_t H = this->hold;
+        if (H > 1)
         {
-            const C y = this->interp(this->t);
-            const C ym = this->interp(this->t - half * (this->period / double(this->sps)));
-            const double e = double(std::real(std::conj(ym) * (this->prev - y)));
-            this->integ += this->ki * e;
-            const double v = this->kp * e + this->integ;
-            this->period = double(this->sps) * (1 + v);
-            this->prev = y;
-            this->queue.push_back(y);
-            this->t += this->period;
+            // the period held over H symbols: their positions are known ahead and the
+            // interpolations run without waiting for the loop (dvbs2's Gardner ultra_osf2)
+            C ys[64], yms[64];
+            double held = sps_d * (1 + integ);
+            while (t + double(H - 1) * held < end)
+            {
+                for (size_t k = 0; k < H; k++)
+                {
+                    const double tk = t + double(k) * held;
+                    ys[k] = interp(tk);
+                    yms[k] = interp(tk - 0.5 * held);
+                }
+                double v = 0, sum_v = 0;
+                for (size_t k = 0; k < H; k++)
+                {
+                    const C y = ys[k], ym = yms[k];
+                    const double e = double(std::real(std::conj(ym) * (prev - y)));
+                    integ += ki * e;
+                    v = kp * e + integ;
+                    sum_v += v;
+                    prev = y;
+                }
+                this->queue.insert(this->queue.end(), ys, ys + H);
+                t += sps_d * (double(H) + sum_v); // where the loop would be after these H symbols
+                period = sps_d * (1 + v);
+                held = sps_d * (1 + integ); // the next block: the period without the jitter of the last error
+            }
         }
+        while (t < end)
+        {
+            const C y = interp(t);
+            const C ym = interp(t - half * (period / sps_d)); // as before: same rounding
+            const double e = double(std::real(std::conj(ym) * (prev - y)));
+            integ += ki * e;
+            const double v = kp * e + integ;
+            period = sps_d * (1 + v);
+            prev = y;
+            this->queue.push_back(y);
+            t += period;
+        }
+        this->t = t;
+        this->integ = integ;
+        this->period = period;
+        this->prev = prev;
         // drop the samples that no interpolation needs any more
-        const double keep_from = this->t - double(this->sps) - 2;
+        const double keep_from = this->t - sps_d - 2;
         if (keep_from > 1)
         {
             const auto k = size_t(keep_from);
             this->buf.erase(this->buf.begin(), this->buf.begin() + k);
             this->t -= double(k);
         }
-        if (this->queue.size() < this->n_out)
+        if (this->queue.size() - this->head < this->n_out)
         {
             this->n_skipped++;
             throw spu::tools::processing_aborted(__FILE__, __LINE__, __func__);
         }
         auto cout = reinterpret_cast<C*>(out);
-        for (size_t i = 0; i < this->n_out; i++)
+        std::copy_n(this->queue.begin() + this->head, this->n_out, cout);
+        this->head += this->n_out;
+        if (this->head > this->n_out) // keep the queue short: move the rest to its front
         {
-            cout[i] = this->queue.front();
-            this->queue.pop_front();
+            this->queue.erase(this->queue.begin(), this->queue.begin() + this->head);
+            this->head = 0;
         }
     }
 };

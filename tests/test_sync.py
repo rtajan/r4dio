@@ -205,6 +205,28 @@ def test_gardner_locks_and_follows_the_drift(eps, tau, sps, tmp_path):
     assert mdl.queue_size < 4 + 1.5 * abs(eps) * 12000 + n // sps
 
 
+@pytest.mark.parametrize("hold", [2, 4, 8, 16])
+@pytest.mark.parametrize("eps", [0.0, 2e-3, -2e-3])
+def test_gardner_hold_locks_close_to_the_exact_loop(eps, hold, tmp_path):
+    """Symbols placed by blocks: same drift followed, EVM close to the exact loop."""
+    rng = np.random.default_rng(int(1e4 * abs(eps)) + hold)
+    a, s = _shaped(12000, 4, 0.5, eps, rng, snr_db=30)
+    exact, m1 = _gardner_chain(s, 400, 4, tmp_path)
+    out, mh = _gardner_chain(s, 400, 4, tmp_path, hold=hold)
+    assert mh.hold == hold
+    assert abs(mh.period - 4 / (1 + eps)) < 0.02 * 4
+    assert _evm(a, out) < 0.08
+    assert _evm(a, out) < _evm(a, exact) * 1.03  # 0.25 dB
+
+
+def test_gardner_hold_1_is_the_exact_loop(tmp_path):
+    rng = np.random.default_rng(7)
+    a, s = _shaped(4000, 2, 0.3, 1e-3, rng, snr_db=25)
+    out1, _ = _gardner_chain(s, 200, 2, tmp_path)
+    out2, _ = _gardner_chain(s, 200, 2, tmp_path, hold=1)
+    np.testing.assert_array_equal(out1, out2)
+
+
 def test_gardner_without_drift_has_a_constant_latency(tmp_path):
     rng = np.random.default_rng(5)
     a, s = _shaped(4000, 4, 0.7, 0.0, rng)
@@ -219,6 +241,8 @@ def test_gardner_errors():
         r4.gardner(x, 1)
     with pytest.raises(ValueError, match="divide"):
         r4.gardner(x, 3)
+    with pytest.raises(ValueError, match="'hold'"):
+        r4.gardner(x, 2, hold=0)
     with pytest.raises(ValueError, match="IQ"):
         r4.gardner(r4.array(np.ones(16)), 2)
     with pytest.raises(ValueError, match="one frame per execution"):
