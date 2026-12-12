@@ -6,11 +6,13 @@
 #ifndef R4DIO_CHANNEL_HPP_
 #define R4DIO_CHANNEL_HPP_
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
 #include <numbers>
 #include <random>
+#include <vector>
 
 #include "r4dio/Kernel/complex.hpp"
 #include "r4dio/Module/Block/Block.hpp"
@@ -125,6 +127,107 @@ class Channel
             for (size_t i = 0; i < this->n_in; i++)
                 out[i] = R(double(g) * in[i] + (p > 0 ? w(this->gen) : 0.0));
         }
+    }
+};
+
+/*!
+ * \class EVM
+ * Error vector magnitude and modulation error ratio of symbols against a constellation. Each
+ * symbol x is decided to its nearest point d of the constellation (decision-directed: right
+ * when the symbol error rate is low); with e = x - d:
+ * EVM = sqrt(E|e|^2 / P), P the mean power of the constellation, MER = 10 log10(E|d|^2 / E|e|^2)
+ * in dB, and the peak EVM max|e| / sqrt(P) of the frame. The means are smoothed across
+ * frames, E <- (1 - alpha) E + alpha E_frame. The symbols go through unchanged. Auxiliary
+ * outputs `evm`, `mer`, `peak`. Not replicable (memory). Task `measure`, sockets `in`, `out`.
+ */
+template<typename R>
+class EVM
+  : public Block<R, true, true>
+  , public spu::tools::Interface_reset
+{
+  protected:
+    const std::vector<std::complex<R>> points;
+    const R alpha;
+    double p_ref = 0;   // mean power of the constellation
+    double e2 = 0, d2 = 0; // smoothed means of |e|^2 and |d|^2
+    double peak = 0;
+    bool first = true;
+
+  public:
+    EVM(const size_t n, const std::vector<std::complex<R>>& points, const R alpha)
+      : Block<R, true, true>("EVM", "measure", n, n, { "evm", "mer", "peak" })
+      , points(points)
+      , alpha(alpha)
+    {
+        if (points.empty())
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "the constellation is empty.");
+        if (!(alpha > 0 && alpha <= 1))
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "'alpha' has to be in (0, 1].");
+        for (const auto& c : points)
+            this->p_ref += std::norm(std::complex<double>(c));
+        this->p_ref /= double(points.size());
+        if (!(this->p_ref > 0))
+            throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__, "the constellation is null.");
+    }
+
+    virtual ~EVM() = default;
+
+    EVM* clone() const override
+    {
+        auto m = new EVM(*this);
+        m->deep_copy(*this);
+        return m;
+    }
+
+    R get_alpha() const { return this->alpha; }
+    const std::vector<std::complex<R>>& get_points() const { return this->points; }
+    double get_evm() const { return std::sqrt(this->e2 / this->p_ref); }
+    double get_mer() const
+    {
+        if (this->e2 <= 0) return this->d2 > 0 ? 300.0 : 0.0; // no error: saturated
+        return 10 * std::log10(this->d2 / this->e2);
+    }
+    double get_peak() const { return this->peak; }
+    void reset() override
+    {
+        this->e2 = this->d2 = this->peak = 0;
+        this->first = true;
+    }
+
+  protected:
+    void _process(const R* in, R* out, const size_t) override
+    {
+        double se = 0, sd = 0, pk = 0;
+        const size_t M = this->points.size();
+        for (size_t i = 0; i < this->n_in; i++)
+        {
+            const std::complex<R> x = kernel::load<true>(in, i);
+            R best = std::norm(x - this->points[0]);
+            size_t k = 0;
+            for (size_t j = 1; j < M; j++)
+            {
+                const R d = std::norm(x - this->points[j]);
+                if (d < best)
+                {
+                    best = d;
+                    k = j;
+                }
+            }
+            se += double(best);
+            sd += std::norm(std::complex<double>(this->points[k]));
+            pk = std::max(pk, double(best));
+        }
+        se /= double(this->n_in);
+        sd /= double(this->n_in);
+        const double a = this->first ? 1.0 : double(this->alpha);
+        this->e2 += a * (se - this->e2);
+        this->d2 += a * (sd - this->d2);
+        this->peak = std::sqrt(pk / this->p_ref);
+        this->first = false;
+        std::copy(in, in + 2 * this->n_in, out);
+        this->aux[0][0] = R(this->get_evm());
+        this->aux[1][0] = R(this->get_mer());
+        this->aux[2][0] = R(this->peak);
     }
 };
 

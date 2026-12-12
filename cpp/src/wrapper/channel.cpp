@@ -40,6 +40,21 @@ r4dio::wrapper::wrap_channel(py::module_& m)
     };
     snr.template operator()<float>();
     snr.template operator()<double>();
+    auto evm = [&m]<typename R>()
+    {
+        using M = r4dio::EVM<R>;
+        py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+          m, ("EVM_" + dtype_name<R>()).c_str(), "Error vector magnitude and MER against a constellation.");
+        c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const R>(), "n"_a, "points"_a, "alpha"_a);
+        c.def_property_readonly("alpha", &M::get_alpha)
+          .def_property_readonly("points", &M::get_points)
+          .def_property_readonly("evm", &M::get_evm, "Last EVM (rms, relative to the constellation).")
+          .def_property_readonly("mer", &M::get_mer, "Last MER, in dB.")
+          .def_property_readonly("peak", &M::get_peak, "Peak EVM of the last frame.");
+        def_block_properties<M>(c);
+    };
+    evm.template operator()<float>();
+    evm.template operator()<double>();
     auto stats = [&m]<typename R>()
     {
         using M = r4dio::Stats<R>;

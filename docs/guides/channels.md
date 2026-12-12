@@ -8,7 +8,8 @@ applies what a real link does to a signal: a gain, a phase and a carrier frequen
 phase noise (the drift of the oscillators) and a white Gaussian noise. Its state goes on from
 frame to frame, so the impairments are continuous over a long run, and the same `seed` gives
 the same noise. [`snr_m2m4`](../reference/channels.md#r4dio.channels.snr_m2m4) measures the
-signal-to-noise ratio of the received symbols.
+signal-to-noise ratio of the received symbols, and [`evm`](../reference/channels.md#r4dio.channels.evm)
+their EVM and MER once they are synchronized.
 
 ## A simulated link
 
@@ -37,6 +38,23 @@ the estimate of short frames.
 The estimate of each frame is on the sockets `snr` (dB), `signal` and `noise` of the task,
 so that a probe or a breakpoint can read it, and the last one on the module
 (`e.task.module.snr`).
+
+## EVM and MER
+
+Once the symbols are synchronized (gain, frequency and phase corrected),
+[`evm`](../reference/channels.md#r4dio.channels.evm) compares each one with the nearest
+point of the constellation: the error vector magnitude (EVM, rms, relative to the mean
+power of the constellation) and the modulation error ratio (MER, in dB) are the figures
+of merit of a transmitter or of a receiver chain. In white Gaussian noise, the MER is the
+SNR, for any constellation, as long as the decisions are right; at low SNR the wrong
+decisions make it optimistic, the more so as the constellation is dense:
+
+```python
+--8<-- "channels.py:evm"
+```
+
+Like `snr_m2m4`, it lets the symbols through, and gives its measures on the sockets `evm`,
+`mer` and `peak` of its task, and on its module.
 
 ## Test signals
 

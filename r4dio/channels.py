@@ -1,8 +1,10 @@
-"""Channels: a test channel (impairments and noise) and the estimation of the signal-to-noise ratio."""
+"""Channels: a test channel (impairments and noise), and measures of the signal-to-noise ratio and of the EVM."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
+
+import numpy as np
 
 import streampu as spu
 
@@ -132,3 +134,63 @@ def snr_m2m4(x: spu.Socket, alpha: float = 1.0, iq: Optional[bool] = None) -> sp
     return out[0] if isinstance(out, tuple) else out
 
 
+
+
+def evm(x: spu.Socket, constellation: Sequence[complex], alpha: float = 1.0, iq: Optional[bool] = None) -> spu.Socket:
+    """Measures the error vector magnitude (EVM) and the modulation error ratio (MER) of symbols.
+
+    Each symbol $x_k$ is decided to the nearest point $d_k$ of the constellation; with the
+    error $e_k = x_k - d_k$ and $P$ the mean power of the constellation:
+
+    $$\\mathrm{EVM} = \\sqrt{\\frac{E|e_k|^2}{P}}, \\qquad
+    \\mathrm{MER} = 10 \\log_{10} \\frac{E|d_k|^2}{E|e_k|^2}\\ \\mathrm{dB}$$
+
+    and the peak EVM of the frame $\\max_k |e_k| / \\sqrt{P}$. The decisions make it blind
+    to the data but biased when symbols are wrongly decided (low SNR: below about 10 dB for
+    QPSK, more for denser constellations): the error is then underestimated. The means are
+    taken over each frame and smoothed from frame to frame,
+    $E \\leftarrow (1 - \\alpha) E + \\alpha E_\\text{frame}$.
+
+    Args:
+        x: IQ socket of symbols at the scale of the constellation (after the gain, frequency
+            and phase corrections), `float32` or `float64`.
+        constellation: the points of the constellation.
+        alpha: smoothing from frame to frame, in (0, 1]; 1: each frame alone.
+        iq: `True` (the only possible mode), optional when known.
+
+    Returns:
+        The input symbols, unchanged (so that the measure sits in a chain). Its task also
+        has the output sockets `evm` (rms, a ratio: 0.05 is 5 %), `mer` (in dB) and `peak`
+        (peak EVM of the last frame), one value per frame.
+
+    Raises:
+        ValueError: real input, an empty or null constellation, or `alpha` out of (0, 1].
+
+    Notes:
+        Module `EVM_<dtype>`, task `measure`. In white Gaussian noise of power $\\sigma^2$
+        and without wrong decisions, $\\mathrm{MER} = \\mathrm{SNR}$ and
+        $\\mathrm{EVM} = \\sigma / \\sqrt{P}$. Without error, the MER saturates at 300 dB.
+        The nearest point is searched among all the points: the cost grows with their
+        number. Not replicable (memory); `reset()` forgets the means.
+
+    Examples:
+        >>> rng = np.random.default_rng(0)
+        >>> qpsk = np.exp(1j * np.pi / 2 * np.arange(4) + 1j * np.pi / 4)
+        >>> s = qpsk[rng.integers(0, 4, 20_000)]
+        >>> m = r4.evm(r4.channel(r4.array(s), snr=20.0, seed=3), qpsk)
+        >>> t = m.task
+        >>> print(round(float(t["mer"].numpy[0, 0]), 1), round(float(t["evm"].numpy[0, 0]), 3))
+        20.0 0.1
+    """
+    if not resolve_iq(x, iq):
+        raise ValueError(f"the EVM is measured on IQ symbols, the socket '{x.name}' holds a real signal.")
+    c = np.asarray(constellation, dtype=np.complex128).ravel()
+    if c.size == 0 or not np.any(c):
+        raise ValueError("the constellation has to hold at least one non-null point.")
+    if not 0 < alpha <= 1:
+        raise ValueError(f"'alpha' has to be in (0, 1], got {alpha}.")
+    mdl = getattr(_cpp, f"EVM_{_float_dtype(x)}")(n_samples(x, True), c.tolist(), float(alpha))
+    mdl.n_frames = n_frames(x)
+    register(mdl.measure)
+    out = mdl.measure(x)
+    return out[0] if isinstance(out, tuple) else out

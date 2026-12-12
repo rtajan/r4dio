@@ -23,7 +23,7 @@ import r4dio as r4
 - [Pulse-position modulation](modem.md): `ppm_mod`, `ppm_demod`
 - [Binary sequences](sequence.md): `lfsr`, `gold`, `scramble`, `descramble`
 - [OFDM](ofdm.md): `ofdm_mod`, `ofdm_demod`, `ofdm_sync`, `r4.ofdm.preamble`, `r4.ofdm.channel_estimate`, `r4.ofdm.equalize`
-- [Channels](channels.md): `channel`, `snr_m2m4`
+- [Channels](channels.md): `channel`, `snr_m2m4`, `evm`
 - [Test signals](sources.md): `noise`, `chirp`
 - [Statistics](monitor.md): `stats`, `r4.monitor.Monitor`, `Summary`, `crb_frequency`
 - [Synchronization](sync.md): `detect`, `gardner`, `coarse_freq`, `pilot_sync`, `costas`
