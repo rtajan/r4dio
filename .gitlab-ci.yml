@@ -35,6 +35,10 @@ variables:
   # pyproject.toml names). Change it to move to a newer pyStreamPU.
   PYSTREAMPU_COMMIT: "fcac4c4dc08dfcdf5eb5d2a5bb838ff87aad4ad5"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Key of the pip cache. pip keeps the pyStreamPU wheel under its commit, whatever pybind11 built it: change this key
+  # when the build environment of pyStreamPU changes (pybind11 3.1 once gave a wheel r4dio cannot use), so that the
+  # cached wheel is not reused.
+  PIP_CACHE_KEY: "pip-pybind11-3.0"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   # ccache: the object files of r4dio are reused from one pipeline to the next
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
@@ -69,7 +73,7 @@ build:
   timeout: 3h              # the first run compiles pyStreamPU; the runner's own maximum must allow it too
   interruptible: false     # a newer push must not cancel the compilation that fills the cache
   cache:
-    - key: pip
+    - key: $PIP_CACHE_KEY
       paths: [.cache/pip]
       when: always         # keep the pyStreamPU wheel just built even if r4dio then fails
     - key: ccache-$CI_COMMIT_REF_SLUG
@@ -92,7 +96,7 @@ tests:
   stage: test
   needs: [build]
   cache:
-    key: pip
+    key: $PIP_CACHE_KEY
     paths: [.cache/pip]
     policy: pull
   before_script:
@@ -111,7 +115,7 @@ pages:
   stage: deploy
   needs: [build]
   cache:
-    key: pip
+    key: $PIP_CACHE_KEY
     paths: [.cache/pip]
     policy: pull
   before_script:
