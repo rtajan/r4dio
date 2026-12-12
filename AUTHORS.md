@@ -24,6 +24,9 @@ co-authors of the commits that brought each module.
 | `snr_m2m4` | `SNR_Estimator_M2M4` of dvbrcs2 | Romain Tajan |
 | `psd` | `Spectrum` of pyaf | Romain Tajan |
 | `ppm_mod`, `ppm_demod` | `Modulator_PPM` of adsb | Romain Tajan |
+| `lfsr` | `Source_LFSR` of qpsk | Romain Tajan |
+| `scramble`, `descramble` | `Scrambler_BB` of dvbs2 (and its copy in dvbrcs2) | Mathieu Léonardon, Adrien Cassagne, Camille Leroux |
+| `gold`, `scramble(..., soft=True)` | `Scrambler_Gold` of pyaf (5G chain) | Joachim Rosseel |
 | `delay`, `pad`, `abs2`, element-wise operations, `normalize`, `agc`, `detect` | adsb, qpsk, dvbrcs2, dvbs2 | Romain Tajan |
 
 The other modules (`fft`, `convolve`, `coarse_freq`, `costas`, `design.lowpass`,

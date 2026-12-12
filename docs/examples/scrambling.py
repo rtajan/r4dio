@@ -1,0 +1,34 @@
+"""Binary sequences: a scrambler and its descrambler, an LFSR source and a Gold sequence."""
+
+import numpy as np
+import streampu as spu
+
+import r4dio as r4
+
+# --8<-- [start:scramble]
+poly = "1 + x^14 + x^15"  # the base-band scrambler of DVB-S2 (or [15, 14], the exponents of its taps)
+seed = "100101010000000"  # its initial content, as written in the standard
+
+bits = np.zeros((4, 1000), dtype=np.int32)  # four frames of zeros: not one transition
+tx = r4.scramble(spu.array(bits), poly, seed)
+print(f"{tx.numpy.mean():.2f}")  # half ones once scrambled: 0.50
+
+llr = (4 * (1 - 2 * tx.numpy)).astype(np.float32)  # a perfect demodulator: positive for a 0
+rx = r4.descramble(spu.array(llr), poly, seed, soft=True)  # the LLR, descrambled
+decided = (rx.numpy < 0).astype(np.int32)
+print(np.array_equal(decided, bits))  # True
+# --8<-- [end:scramble]
+
+assert abs(tx.numpy.mean() - 0.5) < 0.05 and np.array_equal(decided, bits)
+
+# --8<-- [start:sources]
+prbs = r4.lfsr(2**9 - 1, [9, 5])  # a PRBS9 (x^9 + x^5 + 1, period 511), as a test pattern
+print(prbs.numpy.sum())  # 256 ones and 255 zeros per period
+
+c_init = 0x1234
+nr = ([31, 28], [31, 30, 29, 28])  # x(n + 31) = x(n + 3) + x(n), and the same with x(n + 2), x(n + 1)
+c = r4.gold(48, nr, ("0" * 30 + "1", f"{c_init:031b}"), skip=1600 - 31)  # the sequence of 5G NR
+print("".join(map(str, c.numpy[0][:16])))
+# --8<-- [end:sources]
+
+assert prbs.numpy.sum() == 256 and c.numpy.shape == (1, 48)

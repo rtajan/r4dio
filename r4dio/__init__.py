@@ -12,7 +12,7 @@ returns its output socket:
     y = r4.fir(x, h)
 """
 
-from . import _cpp, audio, channels, demod, design, frontend, modem, monitor, multirate, ofdm, radio, sigmf, sources
+from . import _cpp, audio, channels, demod, design, frontend, modem, monitor, multirate, ofdm, radio, sequence, sigmf, sources
 from .audio import audio_out
 from .channels import channel, snr_m2m4
 from .demod import am_demod, fm_demod, fsk_demod
@@ -27,6 +27,7 @@ from .multirate import cic_decimate, cic_interpolate, decimate, interpolate, res
 from .ofdm import ofdm_demod, ofdm_mod, ofdm_sync
 from .radio import radio_rx, radio_tx
 from .operation import abs, abs2, add, angle, conj, div, imag, mul, mul_conj, real, select, sub, to_iq  # noqa: A004
+from .sequence import descramble, gold, lfsr, scramble
 from .sources import chirp, noise
 from .signal import array, as_iq, as_real, is_iq
 from .spectral import fft, ifft, irfft, psd, rfft
@@ -34,4 +35,4 @@ from .sync import coarse_freq, costas, detect, gardner, pilot_sync
 
 __version__ = "0.0.1"
 
-__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "abs", "angle", "real", "imag", "conj", "to_iq", "add", "sub", "mul", "div", "mul_conj", "select", "delay", "fir", "pad", "convolve", "farrow", "resample", "decimate", "interpolate", "shift", "nco", "normalize", "agc", "detect", "gardner", "coarse_freq", "pilot_sync", "costas", "design", "multirate", "fft", "ifft", "rfft", "irfft", "psd", "sink_file", "source_file", "radio_rx", "radio_tx", "radio", "ofdm_mod", "ofdm_demod", "ofdm_sync", "ofdm", "channel", "snr_m2m4", "channels", "stats", "monitor", "fm_demod", "am_demod", "fsk_demod", "demod", "dc_block", "iq_balance", "squelch", "frontend", "cic_decimate", "cic_interpolate", "audio_out", "audio", "sigmf", "ppm_mod", "ppm_demod", "modem", "noise", "chirp", "sources"]
+__all__ = ["array", "as_iq", "as_real", "is_iq", "abs2", "abs", "angle", "real", "imag", "conj", "to_iq", "add", "sub", "mul", "div", "mul_conj", "select", "delay", "fir", "pad", "convolve", "farrow", "resample", "decimate", "interpolate", "shift", "nco", "normalize", "agc", "detect", "gardner", "coarse_freq", "pilot_sync", "costas", "design", "multirate", "fft", "ifft", "rfft", "irfft", "psd", "sink_file", "source_file", "radio_rx", "radio_tx", "radio", "ofdm_mod", "ofdm_demod", "ofdm_sync", "ofdm", "channel", "snr_m2m4", "channels", "stats", "monitor", "fm_demod", "am_demod", "fsk_demod", "demod", "dc_block", "iq_balance", "squelch", "frontend", "cic_decimate", "cic_interpolate", "audio_out", "audio", "sigmf", "ppm_mod", "ppm_demod", "modem", "noise", "chirp", "sources", "lfsr", "gold", "scramble", "descramble", "sequence"]
