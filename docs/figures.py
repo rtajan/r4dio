@@ -25,16 +25,16 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })  # fmt: skip
 
-spu.Task.call_auto_exec = False
 rng = np.random.default_rng(0)
 
 
 def frequency_mse(method, snr, pilots, nu, n):
-    x = r4.array(pilots)
-    y = r4.channel(x, snr=snr, nu=nu, seed=1)
-    z = r4.pilot_sync(y, pilots, [0], method=method)
-    mon = r4.stats(z.task["nu"], ref=nu)
-    spu.Sequence(x.task, mon.task, 1).exec_n_times(n)
+    with spu.sequence() as seq:
+        x = r4.array(pilots)
+        y = r4.channel(x, snr=snr, nu=nu, seed=1)
+        z = r4.pilot_sync(y, pilots, [0], method=method)
+        mon = r4.stats(z.task["nu"], ref=nu)
+    seq.exec_n_times(n)
     return mon.summary().mse
 
 
@@ -61,10 +61,11 @@ def figure_snr():
     snrs = np.arange(0, 21, 2)  # below about -2 dB, frames without a measurable signal appear
     rows = []
     for snr in snrs:
-        x = r4.array(sym)
-        e = r4.snr_m2m4(r4.channel(x, snr=snr, seed=2))
-        mon = r4.stats(e.task["snr"], ref=float(snr), bins=400, range=(-4, 4))
-        spu.Sequence(x.task, mon.task, 1).exec_n_times(1000)
+        with spu.sequence() as seq:
+            x = r4.array(sym)
+            e = r4.snr_m2m4(r4.channel(x, snr=snr, seed=2))
+            mon = r4.stats(e.task["snr"], ref=float(snr), bins=400, range=(-4, 4))
+        seq.exec_n_times(1000)
         s = mon.summary()
         rows.append((s.mean, *s.quantile([0.05, 0.5, 0.95])))
     bias, q05, q50, q95 = np.array(rows).T

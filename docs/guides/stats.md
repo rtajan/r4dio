@@ -56,9 +56,9 @@ statistics are those of all the values together. The quantiles are as accurate a
 width of a bin.
 
 ```python
-x = ...  # chain of replicable modules
-mon = r4.stats(y, ref=0.0, bins=100, range=(-1, 1))
-seq = spu.Sequence(x.task, mon.task, 4)  # 4 threads
+with spu.sequence(n_threads=4) as seq:  # 4 threads
+    x = ...  # chain of replicable modules, ending in y
+    mon = r4.stats(y, ref=0.0, bins=100, range=(-1, 1))
 mon.attach(seq)
 seq.exec_n_times(1000)
 print(mon.summary())

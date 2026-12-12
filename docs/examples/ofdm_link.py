@@ -32,19 +32,19 @@ rx += 10 ** (-25 / 20) * (rng.normal(size=rx.size) + 1j * rng.normal(size=rx.siz
 rx.astype(np.complex64).tofile("ofdm.cf32")
 
 # --8<-- [start:receiver]
-spu.Task.call_auto_exec = False
 n = (N + L) * (M + 1)  # samples per frame: the preamble and M symbols
 
-x = r4.source_file("ofdm.cf32", n)
-s = r4.ofdm_sync(x, N, L, threshold=0.8)  # frames aligned on the preamble, frequency corrected
-d = r4.select(s, np.arange(N + L, n))  # the M data symbols, without the preamble
-y = r4.ofdm_demod(d, N, L, ks, backoff=L // 4)  # grid of M x K values
-h = r4.ofdm.channel_estimate(y, N, ks, pilots, np.ones((M, K)))  # channel from the pilots
-e = r4.ofdm.equalize(y, h, noise=10 ** (-25 / 10))  # MMSE
-data = r4.select(e, ~pilots.ravel())  # the QPSK values, without the pilots
-sink = r4.sink_file(data, "data.cf32")
+with spu.sequence() as seq:
+    x = r4.source_file("ofdm.cf32", n)
+    s = r4.ofdm_sync(x, N, L, threshold=0.8)  # frames aligned on the preamble, frequency corrected
+    d = r4.select(s, np.arange(N + L, n))  # the M data symbols, without the preamble
+    y = r4.ofdm_demod(d, N, L, ks, backoff=L // 4)  # grid of M x K values
+    h = r4.ofdm.channel_estimate(y, N, ks, pilots, np.ones((M, K)))  # channel from the pilots
+    e = r4.ofdm.equalize(y, h, noise=10 ** (-25 / 10))  # MMSE
+    data = r4.select(e, ~pilots.ravel())  # the QPSK values, without the pilots
+    r4.sink_file(data, "data.cf32")
 
-spu.Sequence(x.task, sink, 1).exec()  # until the end of the file
+seq.exec()  # until the end of the file
 # --8<-- [end:receiver]
 
 out = np.fromfile("data.cf32", np.complex64).reshape(-1, n_data)

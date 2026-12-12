@@ -8,8 +8,6 @@ import streampu as spu
 import r4dio as r4
 
 # --8<-- [start:receiver]
-spu.Task.call_auto_exec = False
-
 fs, station = 1.92e6, 97.7e6  # sampling rate, frequency of the station
 # a real radio, e.g. R4DIO_DEVICE="driver=uhd,type=b200" or "driver=rtlsdr"; else the simulator,
 # whose tone is a station modulated by a 1 kHz sine with the deviation of FM broadcast (75 kHz)
@@ -17,21 +15,17 @@ sim = f"driver=sim,tone={station},fm_dev=75e3,fm_freq=1e3,noise=1e-4,realtime=1"
 device = os.environ.get("R4DIO_DEVICE", sim)
 speaker = None if device != sim else "null"  # the sound card; "null": silent (the simulator)
 
-# tuned 300 kHz above the station, so that it is far from the DC offset of the radio
-y = r4.radio_rx(device, 192_000, freq=station + 300e3, rate=fs, gain=40, max_frames=20)  # 2 s
-s = r4.shift(y, 300e3, fs)  # the station brought to 0 Hz
-b = r4.decimate(s, 8)  # 240 kHz: the channel only
-d = r4.fm_demod(b, deviation=75e3, fs=240e3, tau=50e-6)  # +-1 at 75 kHz, de-emphasis of Europe
-a = r4.decimate(d, 5, r4.design.lowpass(129, 15e3 / 240e3, "kaiser", 8.0))  # 48 kHz, up to 15 kHz
-play = r4.audio_out(a, 48_000, device=speaker)
-sink = r4.sink_file(a, "audio.f32")  # and a copy in a file
-
-# stage 1: the radio alone, in its thread; stage 2: the processing and the sound
-pipe = spu.Pipeline(
-    [y.task], [play, sink],
-    [([y.task], [y.task], []), ([s.task], [play, sink], [])],
-    [1, 1], [8], [False], [False, False],
-)  # fmt: skip
+with spu.pipeline(buffer_size=8) as pipe:
+    with spu.stage():  # stage 1: the radio alone, in its thread
+        # tuned 300 kHz above the station, so that it is far from the DC offset of the radio
+        y = r4.radio_rx(device, 192_000, freq=station + 300e3, rate=fs, gain=40, max_frames=20)  # 2 s
+    with spu.stage():  # stage 2: the processing and the sound
+        s = r4.shift(y, 300e3, fs)  # the station brought to 0 Hz
+        b = r4.decimate(s, 8)  # 240 kHz: the channel only
+        d = r4.fm_demod(b, deviation=75e3, fs=240e3, tau=50e-6)  # +-1 at 75 kHz, de-emphasis of Europe
+        a = r4.decimate(d, 5, r4.design.lowpass(129, 15e3 / 240e3, "kaiser", 8.0))  # 48 kHz, up to 15 kHz
+        play = r4.audio_out(a, 48_000, device=speaker)
+        r4.sink_file(a, "audio.f32")  # and a copy in a file
 pipe.exec()
 # --8<-- [end:receiver]
 
