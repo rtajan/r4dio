@@ -113,6 +113,23 @@ def test_reset(tmp_path):
     np.testing.assert_array_equal(x.numpy, first)
 
 
+def test_sink_reset_in_a_sequence_stays_buffered(tmp_path, no_auto_exec):
+    import time
+
+    np.tile(np.arange(112, dtype=np.float32), 2000).tofile(tmp_path / "s")
+    x = r4.source_file(tmp_path / "s", 112, "f32")
+    r4.sink_file(x, tmp_path / "o", "f32")
+    seq = spu.Sequence([x.task], 1)  # works on copies of the modules
+    for m in seq.get_modules(spu.Interface_reset):
+        m.reset()  # the copy of the sink empties the file and opens it again
+    t0 = time.perf_counter()
+    seq.exec()
+    dt = (time.perf_counter() - t0) / 2000
+    del seq
+    np.testing.assert_array_equal(np.fromfile(tmp_path / "o", np.float32), np.fromfile(tmp_path / "s", np.float32))
+    assert dt < 100e-6  # a few us; a stream reopened by close() and open() wrote byte by byte (about 600 us)
+
+
 def test_n_frames(tmp_path):
     np.arange(10, dtype=np.float64).tofile(tmp_path / "s")
     x = r4.source_file(tmp_path / "s", 2, "cf64", n_frames=3)

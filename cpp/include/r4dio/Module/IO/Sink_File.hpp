@@ -112,8 +112,9 @@ class Sink_File
     //! Empties the file.
     void reset() override
     {
-        if (this->file.is_open()) this->file.close();
-        this->file.open(this->path, std::ios::out | std::ios::binary | std::ios::trunc);
+        // A new stream rather than close() and open(): with libc++, a reopened ofstream loses
+        // its buffer and writes byte by byte (about 300 times slower).
+        this->file = std::ofstream(this->path, std::ios::out | std::ios::binary | std::ios::trunc);
         if (this->file.fail())
         {
             std::stringstream message;
