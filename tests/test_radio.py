@@ -164,7 +164,7 @@ def test_rx_timeout():
     t0 = time.time()
     with pytest.raises(spu.exceptions.RuntimeError, match="no sample received for 0.15 s"):
         y.task.exec()
-    assert time.time() - t0 < 1.0
+    assert time.time() - t0 < 10.0  # far from the 100 s of a frame; a loaded CI runner took 1.1 s
 
 
 def test_tx_sends_frames(no_auto_exec):
