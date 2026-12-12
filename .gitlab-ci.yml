@@ -33,7 +33,7 @@ default:
 variables:
   # The pyStreamPU commit R4DIO is built and tested against (github.com/rtajan/pystreampu, branch develop: the one
   # pyproject.toml names). Change it to move to a newer pyStreamPU.
-  PYSTREAMPU_COMMIT: "fcac4c4dc08dfcdf5eb5d2a5bb838ff87aad4ad5"
+  PYSTREAMPU_COMMIT: "d40e3982f68cf605c1218ab003e7090f6d2dfb08"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   # Key of the pip cache. pip keeps the pyStreamPU wheel under its commit, whatever pybind11 built it: change this key
   # when the build environment of pyStreamPU changes (pybind11 3.1 once gave a wheel r4dio cannot use), so that the

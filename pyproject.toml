@@ -1,7 +1,7 @@
 [build-system]
-# pyStreamPU comes, for now, from github.com/rtajan/pystreampu (branch develop)
+# pyStreamPU comes, for now, from github.com/rtajan/pystreampu: a commit of develop, the same as PYSTREAMPU_COMMIT of .gitlab-ci.yml
 # pybind11: the ABI of streampu's (3.0.x); a module built with 3.1 cannot see the StreamPU types ("unknown base type")
-requires = ["scikit-build-core>=0.10", "pybind11>=3.0.4,<3.1", "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"]
+requires = ["scikit-build-core>=0.10", "pybind11>=3.0.4,<3.1", "streampu @ git+https://github.com/rtajan/pystreampu.git@d40e3982f68cf605c1218ab003e7090f6d2dfb08"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -23,7 +23,7 @@ license-files = [
   "licenses/pybind11/LICENSE",
   "licenses/pocketfft/LICENSE.md",
 ]
-dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@develop", "numpy"]
+dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@d40e3982f68cf605c1218ab003e7090f6d2dfb08", "numpy"]
 
 [project.optional-dependencies]
 audio = ["sounddevice"]  # r4.audio_out

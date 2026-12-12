@@ -7,7 +7,7 @@ its sources (a few minutes).
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"
+.venv/bin/pip install "streampu @ git+https://github.com/rtajan/pystreampu.git@d40e3982f68cf605c1218ab003e7090f6d2dfb08"
 .venv/bin/pip install numpy scikit-build-core "pybind11>=3.0.4,<3.1"  # pyStreamPU's ABI, stable within the 3.0 series
 .venv/bin/pip install --no-build-isolation --no-deps .
 ```
