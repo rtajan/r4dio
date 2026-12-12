@@ -53,6 +53,9 @@ plugins:
             # Read the Python sources, never import the compiled extension
             allow_inspection: false
             docstring_style: google
+            docstring_options:
+              # the types are in the signatures (annotations), not repeated in the docstrings
+              warn_missing_types: false
             show_root_heading: true
             show_root_full_path: false
             show_symbol_type_heading: true

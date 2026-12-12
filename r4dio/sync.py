@@ -279,7 +279,7 @@ def pilot_sync(
     method: str = "lr",
     n_fft: Optional[int] = None,
 ) -> spu.Socket:
-    """Estimates and removes the frequency and the phase from known pilots.
+    r"""Estimates and removes the frequency and the phase from known pilots.
 
     Each frame, aligned (for example by [`detect`][r4dio.sync.detect]), holds the $L$ pilots
     $p$ at each of the `positions` $q_b$. $z_b[k] = x[q_b + k]\,\overline{p[k]}$ removes
@@ -335,7 +335,7 @@ def pilot_sync(
         >>> t = y.task
         >>> print(np.round(t["nu"].numpy, 4), np.round(t["phase"].numpy, 4))
         [[0.02]] [[0.5]]
-        >>> print(np.round(y.numpy.view(np.complex64)[0, 8:11], 4))
+        >>> print(np.round(y.numpy.view(np.complex64)[0, 8:11], 4) + 0)  # + 0: no -0.0 printed
         [1.+0.j 1.+0.j 1.+0.j]
 
         An offset of 0.3 cycle per sample is out of the range of LR with $K = 4$, not of MM:

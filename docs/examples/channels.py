@@ -19,14 +19,15 @@ with spu.sequence() as seq:  # the chain is described here, and run later
 
 seq.exec_n_times(10)
 snr_10 = e.task.module.snr
-print(f"{snr_10:.1f} dB")  # 10.1 dB
+print(f"{snr_10:.1f} dB")  # about 10 dB (the noise drawn depends on the C++ library)
 
 y.task.module.noise = 1.0  # the noise power can change while running: 0 dB
 seq.exec_n_times(10)
-print(f"{e.task.module.snr:.1f} dB")  # -0.1 dB
+print(f"{e.task.module.snr:.1f} dB")  # about 0 dB
 # --8<-- [end:link]
 
-assert abs(snr_10 - 10) < 0.3 and abs(e.task.module.snr) < 0.3
+# a 0.7 dB margin: 10 frames of 1000 symbols, and the noise differs between C++ libraries (libc++, libstdc++)
+assert abs(snr_10 - 10) < 0.7 and abs(e.task.module.snr) < 0.7
 assert np.fromfile("rx.cf32", np.complex64).size == 20 * n_sym
 
 # --8<-- [start:sources]
