@@ -13,7 +13,7 @@ Work in progress. Documentation: `docs/` (MkDocs), `mkdocs serve` after `pip ins
 ```bash
 python -m venv .venv
 .venv/bin/pip install "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"
-.venv/bin/pip install numpy pytest scikit-build-core pybind11
+.venv/bin/pip install numpy pytest scikit-build-core "pybind11>=3.0.4,<3.1"  # pyStreamPU's ABI
 .venv/bin/pip install --no-build-isolation --no-deps -v .
 .venv/bin/pytest
 ```

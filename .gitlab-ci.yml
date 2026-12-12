@@ -40,6 +40,8 @@ variables:
   CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
   CCACHE_BASEDIR: "$CI_PROJECT_DIR"
   CCACHE_MAXSIZE: "1G"
+  # Parallel compilations: each of pyStreamPU's needs about 1 GiB; more at once ran out of memory in an 8 GiB container
+  CMAKE_BUILD_PARALLEL_LEVEL: "3"
   CMAKE_C_COMPILER_LAUNCHER: ccache
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
   # Packages of the system: compilers for the wheel, SoapySDR for its driver (and its `null` device, used by a test)
@@ -57,7 +59,7 @@ variables:
 # pyStreamPU from the pip cache (compiled the first time). scikit-build-core and pybind11 too: r4dio is built without
 # build isolation, so that it uses this pyStreamPU instead of compiling another one for its build environment.
 .streampu: &streampu
-  - pip install -q "scikit-build-core>=0.10" "pybind11>=3.0" numpy
+  - pip install -q "scikit-build-core>=0.10" "pybind11>=3.0.4,<3.1" numpy   # the pybind11 ABI of streampu, as in pyproject.toml
   - pip install -q "streampu @ git+https://github.com/rtajan/pystreampu.git@${PYSTREAMPU_COMMIT}"
   - python -c "import streampu; print('StreamPU', streampu.__version__)"
 
@@ -98,7 +100,7 @@ tests:
     - *streampu
     - pip install -q dist/*.whl
     - pip install -q pytest scipy matplotlib "mkdocs" "mkdocs-material" "mkdocstrings[python]" "pymdown-extensions<12"
-    - cd / && python -c "import r4dio; print(r4dio.__file__, r4dio.radio.drivers())" && cd "$CI_PROJECT_DIR"
+    - (cd / && python -c "import r4dio; print(r4dio.__file__, r4dio.radio.drivers())")
   script:
     # the `pytest` command, not `python -m pytest`: the folder of the checkout must not come first on sys.path, its
     # r4dio/ has no compiled _cpp; the tests import the installed wheel

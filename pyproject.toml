@@ -1,6 +1,7 @@
 [build-system]
 # pyStreamPU comes, for now, from github.com/rtajan/pystreampu (branch develop)
-requires = ["scikit-build-core>=0.10", "pybind11>=3.0", "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"]
+# pybind11: the ABI of streampu's (3.0.x); a module built with 3.1 cannot see the StreamPU types ("unknown base type")
+requires = ["scikit-build-core>=0.10", "pybind11>=3.0.4,<3.1", "streampu @ git+https://github.com/rtajan/pystreampu.git@develop"]
 build-backend = "scikit_build_core.build"
 
 [project]
