@@ -1,0 +1,125 @@
+# CI of R4DIO on GitLab, on the model of SPUlse and pyaff3ct. GitHub is a push mirror (Settings > Repository > Mirroring
+# repositories); the pages are built here.
+#
+# - build: the r4dio wheel, against the pyStreamPU commit pinned below, with the SoapySDR driver (not UHD: a build linked
+#   with UHD is GPLv3);
+# - tests: pytest on that wheel, the documentation test included (examples, snippets, `mkdocs build --strict`);
+# - pages: the user guide, published from the default branch.
+#
+# pyStreamPU is compiled from source the first time (about an hour on 2 cores); pip caches the wheel it builds, so the
+# next jobs install it in seconds. That is why it is pinned to a commit: with a branch name, pip would compile it again
+# at every job.
+
+# A single pipeline per push: the merge request pipeline when a merge request is open for the branch, the branch
+# pipeline otherwise (and the tag pipelines and the pipelines run by hand)
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+stages:
+  - build
+  - test
+  - deploy
+
+default:
+  image: python:3.12
+  interruptible: true
+
+variables:
+  # The pyStreamPU commit R4DIO is built and tested against (github.com/rtajan/pystreampu, branch develop: the one
+  # pyproject.toml names). Change it to move to a newer pyStreamPU.
+  PYSTREAMPU_COMMIT: "fcac4c4dc08dfcdf5eb5d2a5bb838ff87aad4ad5"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # ccache: the object files of r4dio are reused from one pipeline to the next
+  CCACHE_DIR: "$CI_PROJECT_DIR/.ccache"
+  CCACHE_BASEDIR: "$CI_PROJECT_DIR"
+  CCACHE_MAXSIZE: "1G"
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  # Packages of the system: compilers for the wheel, SoapySDR for its driver (and its `null` device, used by a test)
+  APT_BUILD: "build-essential cmake git ccache libsoapysdr-dev"
+  APT_RUN: "libsoapysdr0.8 git"
+
+# Every job extends this: it picks the runner. A job goes only to a runner that has ALL of these tags (the same as SPUlse).
+.runner:
+  tags:
+    - linux
+    - docker
+    - x86_64
+    - x86
+
+# pyStreamPU from the pip cache (compiled the first time). scikit-build-core and pybind11 too: r4dio is built without
+# build isolation, so that it uses this pyStreamPU instead of compiling another one for its build environment.
+.streampu: &streampu
+  - pip install -q "scikit-build-core>=0.10" "pybind11>=3.0" numpy
+  - pip install -q "streampu @ git+https://github.com/rtajan/pystreampu.git@${PYSTREAMPU_COMMIT}"
+  - python -c "import streampu; print('StreamPU', streampu.__version__)"
+
+build:
+  extends: .runner
+  stage: build
+  timeout: 3h              # the first run compiles pyStreamPU; the runner's own maximum must allow it too
+  interruptible: false     # a newer push must not cancel the compilation that fills the cache
+  cache:
+    - key: pip
+      paths: [.cache/pip]
+      when: always         # keep the pyStreamPU wheel just built even if r4dio then fails
+    - key: ccache-$CI_COMMIT_REF_SLUG
+      fallback_keys: [ccache-$CI_DEFAULT_BRANCH]
+      paths: [.ccache]
+      when: always
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_BUILD > /dev/null
+    - *streampu
+  script:
+    - pip wheel --no-deps --no-build-isolation -w dist .
+    - ccache --show-stats || true
+  artifacts:
+    name: r4dio-wheel
+    paths: [dist/*.whl]
+    expire_in: 30 days
+
+tests:
+  extends: .runner
+  stage: test
+  needs: [build]
+  cache:
+    key: pip
+    paths: [.cache/pip]
+    policy: pull
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_RUN > /dev/null
+    - *streampu
+    - pip install -q dist/*.whl
+    - pip install -q pytest scipy matplotlib "mkdocs" "mkdocs-material" "mkdocstrings[python]" "pymdown-extensions<12"
+    - cd / && python -c "import r4dio; print(r4dio.__file__, r4dio.radio.drivers())" && cd "$CI_PROJECT_DIR"
+  script:
+    # the `pytest` command, not `python -m pytest`: the folder of the checkout must not come first on sys.path, its
+    # r4dio/ has no compiled _cpp; the tests import the installed wheel
+    - pytest tests -q -rs -p no:cacheprovider
+
+pages:
+  extends: .runner
+  stage: deploy
+  needs: [build]
+  cache:
+    key: pip
+    paths: [.cache/pip]
+    policy: pull
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_RUN > /dev/null
+    - *streampu
+    - pip install -q dist/*.whl
+    - pip install -q matplotlib "mkdocs" "mkdocs-material" "mkdocstrings[python]" "pymdown-extensions<12"
+  script:
+    - mkdocs build --strict --site-dir public
+  artifacts:
+    paths: [public]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
