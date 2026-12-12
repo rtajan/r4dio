@@ -21,6 +21,7 @@ co-authors of the commits that brought each module.
 | `ofdm_sync`, `channel_estimate`, `equalize` | `OFDM_Synchronizer` and `OFDM_Equalizer` of pyaf | Joachim Rosseel |
 | `detect(method="dncc")` | `Synchronizer_Burst_DNCC` of dvbrcs2 | Romain Tajan |
 | `detect(method="chiani" or "jda")`, known fields | `Synchronizer_Frame_Chiani` and `_JDA` of dvbrcs2 | Romain Tajan |
+| `pilot_sync(method="fine" or "phase")`, known fields | `Synchronizer_Frequency_Fine` and `_Phase` of dvbrcs2 | Romain Tajan |
 | `channel` | `Channel_SDR` of dvbrcs2 | Romain Tajan |
 | `snr_m2m4` | `SNR_Estimator_M2M4` of dvbrcs2 | Romain Tajan |
 | `psd` | `Spectrum` of pyaf | Romain Tajan |

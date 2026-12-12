@@ -401,3 +401,93 @@ def test_same_offset_as_dvbrcs2_chiani():
         d_ref = _dvbrcs2_chiani(burst, 116, pre, post, 100)
         t = _scores(burst, fields, method="chiani")
         assert t["offset"].numpy[1, 0] == d_ref == start
+
+
+# --------------------------------------------- pilot_sync: known fields, phase only, fine (lot B)
+
+
+def _dvbrcs2_fine(y, nsym, pre, pilots, starts, post, start_post):
+    """Synchronizer_Frequency_Fine of dvbrcs2: frequency from the preamble and the postamble,
+    then the phase from all the known symbols (positions in symbols)."""
+    zpre = np.vdot(pre, y[: len(pre)]) / len(pre)
+    zpost = np.vdot(post, y[start_post : start_post + len(post)]) / len(post)
+    # Nsym counts reals there (2 per symbol), the lengths of the fields symbols
+    f = np.angle(zpost * np.conj(zpre)) / ((2 * nsym - len(pre) - len(post)) * np.pi)
+    y2 = y * np.exp(-2j * np.pi * f * np.arange(len(y)))
+    z = np.vdot(pre, y2[: len(pre)]) + sum(np.vdot(pilots, y2[s : s + len(pilots)]) for s in starts)
+    z += np.vdot(post, y2[start_post : start_post + len(post)])
+    return f, np.angle(z), y2 * np.exp(-1j * np.angle(z))
+
+
+def test_pilot_sync_fine_is_dvbrcs2_fine():
+    """dvbrcs2 divides the phase turned from the preamble to the postamble by 2 pi D, with
+    D = Nsym - (Lpre + Lpost) / 2: the distance between their centres when the postamble ends
+    the burst, as here. Same frequency, phase and output."""
+    rng = np.random.default_rng(20)
+    pre, pil, post = _known(rng, 16), _known(rng, 4), _known(rng, 16)
+    nsym, starts, sp = 200, [60, 120], 184
+    fields = [(0, pre), (60, pil), (120, pil), (sp, post)]
+    burst = _fields_frame(rng, nsym, fields, nu=0.0016, noise=0.05)
+    y = r4.pilot_sync(r4.array(burst.astype(np.complex128)), fields, method="fine")
+    nu = y.task["nu"].numpy[0, 0]
+    f, phi, ref = _dvbrcs2_fine(burst, nsym, pre, pil, starts, post, sp)
+    np.testing.assert_allclose(nu, f, rtol=1e-12)
+    assert abs(nu - 0.0016) < 2e-4
+    np.testing.assert_allclose(y.task["phase"].numpy[0, 0], phi, atol=1e-12)
+    np.testing.assert_allclose(y.numpy[0].view(np.complex128), ref, atol=1e-12)
+
+
+def test_pilot_sync_phase_is_dvbrcs2_phase():
+    rng = np.random.default_rng(21)
+    pre, pil, post = _known(rng, 16), _known(rng, 4), _known(rng, 16)
+    fields = [(0, pre), (60, pil), (120, pil), (184, post)]
+    burst = _fields_frame(rng, 200, fields, noise=0.1)
+    y = r4.pilot_sync(r4.array(burst.astype(np.complex128)), fields, method="phase")
+    z = sum(np.vdot(s, burst[q : q + len(s)]) for q, s in fields)  # Synchronizer_Frequency_Phase
+    assert y.task["nu"].numpy[0, 0] == 0
+    np.testing.assert_allclose(y.task["phase"].numpy[0, 0], np.angle(z), atol=1e-12)
+    np.testing.assert_allclose(y.numpy[0].view(np.complex128), burst * np.exp(-1j * np.angle(z)), atol=1e-12)
+
+
+def test_pilot_sync_fine_corrects_frequency_and_phase():
+    rng = np.random.default_rng(22)
+    fields = [(0, _known(rng, 16)), (50, _known(rng, 8)), (300, _known(rng, 16))]
+    for nu in (-0.0015, 0.0004, 0.0015):  # |nu| < 1 / (2 D), D = 300
+        burst = _fields_frame(rng, 320, fields, nu=nu, noise=0.05)
+        y = r4.pilot_sync(r4.array(burst.astype(np.complex128)), fields, method="fine")
+        assert abs(y.task["nu"].numpy[0, 0] - nu) < 2e-5
+        out = y.numpy[0].view(np.complex128)
+        for q, s in fields:
+            assert np.max(np.abs(out[q : q + len(s)] - s)) < 0.25
+
+
+@pytest.mark.parametrize("method", ["lr", "mm", "rb"])
+def test_pilot_sync_fields_same_as_repeated_pilots(method):
+    """The same pilots given as fields or as (pilots, positions): the same estimate."""
+    rng = np.random.default_rng(23)
+    p = _known(rng, 8)
+    frame = _fields_frame(rng, 120, [(10, p), (70, p)], nu=0.01, noise=0.1)
+    x = r4.array(frame.astype(np.complex128))
+    a = r4.pilot_sync(x, p, [10, 70], method=method).task["nu"].numpy
+    b = r4.pilot_sync(x, [(10, p), (70, p)], method=method).task["nu"].numpy
+    np.testing.assert_allclose(a, b, rtol=1e-12)
+
+
+def test_pilot_sync_fields_of_different_lengths_lr():
+    rng = np.random.default_rng(24)
+    fields = [(0, _known(rng, 16)), (40, _known(rng, 4))]
+    frame = _fields_frame(rng, 100, fields, nu=0.02)
+    y = r4.pilot_sync(r4.array(frame.astype(np.complex128)), fields, n_lags=6)
+    np.testing.assert_allclose(y.task["nu"].numpy[0, 0], 0.02, atol=1e-9)
+
+
+def test_pilot_sync_fields_errors():
+    x = r4.array(np.zeros((1, 50), dtype=np.complex64))
+    with pytest.raises(ValueError, match="two blocks"):
+        r4.pilot_sync(x, [(0, [1, 1, 1])], method="fine")
+    with pytest.raises(ValueError, match="fields"):
+        r4.pilot_sync(x, [1, -1, 1])
+    with pytest.raises(ValueError, match="does not fit"):
+        r4.pilot_sync(x, [(0, [1, 1]), (49, [1, 1])], method="phase")
+    with pytest.raises(ValueError, match="'method'"):
+        r4.pilot_sync(x, [1, -1], [0], method="ml")

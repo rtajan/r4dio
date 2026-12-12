@@ -79,8 +79,14 @@ r4dio::wrapper::wrap_sync(py::module_& m)
             c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const std::vector<size_t>&, const size_t,
                            const double, const int, const size_t>(),
                   "n"_a, "pilots"_a, "positions"_a, "n_lags"_a, "alpha"_a, "method"_a = 0, "n_fft"_a = 0);
+            c.def(py::init<const size_t, const std::vector<std::vector<std::complex<R>>>&, const std::vector<size_t>&,
+                           const size_t, const double, const int, const size_t>(),
+                  "n"_a, "blocks"_a, "positions"_a, "n_lags"_a, "alpha"_a, "method"_a, "n_fft"_a);
             c.def_property_readonly("n_lags", &M::get_n_lags)
-              .def_property_readonly("method", &M::get_method, "0: Luise-Reggiannini, 1: Mengali-Morelli, 2: Rife-Boorstyn.")
+              .def_property_readonly("method", &M::get_method,
+                                     "0: Luise-Reggiannini, 1: Mengali-Morelli, 2: Rife-Boorstyn, 3: phase only, 4: fine "
+                                     "(first and last blocks).")
+              .def_property_readonly("blocks", &M::get_blocks)
               .def_property_readonly("n_fft", &M::get_n_fft)
               .def_property_readonly("alpha", &M::get_alpha)
               .def_property_readonly("positions", &M::get_positions)
