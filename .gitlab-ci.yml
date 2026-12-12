@@ -86,8 +86,12 @@ build:
   script:
     - pip wheel --no-deps --no-build-isolation -w dist .
     - ccache --show-stats || true
+    # The pyStreamPU wheel too (from the pip cache, not compiled again), for the next jobs: they may run on another
+    # runner, whose cache does not have it, and they have no compiler.
+    - pip wheel -q --no-deps -w dist "streampu @ git+https://github.com/rtajan/pystreampu.git@${PYSTREAMPU_COMMIT}"
+    - ls -l dist
   artifacts:
-    name: r4dio-wheel
+    name: r4dio-wheels
     paths: [dist/*.whl]
     expire_in: 30 days
 
@@ -95,14 +99,12 @@ tests:
   extends: .runner
   stage: test
   needs: [build]
-  cache:
-    key: $PIP_CACHE_KEY
-    paths: [.cache/pip]
-    policy: pull
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_RUN > /dev/null
-    - *streampu
-    - pip install -q dist/*.whl
+    # pyStreamPU and r4dio, built by the job `build`. r4dio without its dependencies: it names pyStreamPU by a git URL,
+    # which pip would fetch and compile instead of taking the wheel
+    - pip install -q dist/streampu-*.whl
+    - pip install -q --no-deps dist/r4dio-*.whl
     - pip install -q pytest scipy matplotlib "mkdocs" "mkdocs-material" "mkdocstrings[python]" "pymdown-extensions<12"
     - (cd / && python -c "import r4dio; print(r4dio.__file__, r4dio.radio.drivers())")
   script:
@@ -114,17 +116,17 @@ pages:
   extends: .runner
   stage: deploy
   needs: [build]
-  cache:
-    key: $PIP_CACHE_KEY
-    paths: [.cache/pip]
-    policy: pull
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_RUN > /dev/null
-    - *streampu
-    - pip install -q dist/*.whl
+    # pyStreamPU and r4dio, built by the job `build`. r4dio without its dependencies: it names pyStreamPU by a git URL,
+    # which pip would fetch and compile instead of taking the wheel
+    - pip install -q dist/streampu-*.whl
+    - pip install -q --no-deps dist/r4dio-*.whl
     - pip install -q matplotlib "mkdocs" "mkdocs-material" "mkdocstrings[python]" "pymdown-extensions<12"
   script:
-    - mkdocs build --strict --site-dir public
+    # -q as in tests/test_docs.py: the docstrings write "Args: None." and "Raises: Nothing." (every section is
+    # required), which griffe reports as warnings; links, snippets and references are still checked
+    - mkdocs build --strict -q --site-dir public
   artifacts:
     paths: [public]
   rules:

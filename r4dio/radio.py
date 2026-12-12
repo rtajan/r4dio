@@ -22,9 +22,15 @@ def _check(n: int, timeout: float, max_frames: int) -> None:
 def drivers() -> list:
     """Names of the radio drivers available in this build of R4DIO.
 
+    Args:
+        None.
+
     Returns:
         The names: `sim`, `uhd` if R4DIO is built with the native UHD driver, then the
         SoapySDR modules installed (`null`, the empty device of SoapySDR, is always there).
+
+    Raises:
+        Nothing.
 
     Notes:
         The driver of a device is chosen by the key `driver` of its string, see

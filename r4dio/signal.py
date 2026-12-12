@@ -93,6 +93,9 @@ def is_iq(x: spu.Socket) -> Optional[bool]:
         was marked with [`as_iq`][r4dio.signal.as_iq] or [`as_real`][r4dio.signal.as_real];
         `None` when the mode is unknown.
 
+    Raises:
+        Nothing.
+
     Notes:
         The module of an R4DIO output prevails; a mark cannot contradict it.
 
