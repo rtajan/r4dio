@@ -10,7 +10,8 @@ The bricks of a receiver after the radio: the corrections of its front end
 ([`ppm_mod`](../reference/modem.md#r4dio.modem.ppm_mod)), and the demodulators of
 analog and frequency modulations ([`fm_demod`](../reference/demod.md#r4dio.demod.fm_demod),
 [`am_demod`](../reference/demod.md#r4dio.demod.am_demod),
-[`fsk_demod`](../reference/demod.md#r4dio.demod.fsk_demod)). Each one keeps its state from
+[`fsk_demod`](../reference/demod.md#r4dio.demod.fsk_demod),
+[`diff_demod`](../reference/demod.md#r4dio.demod.diff_demod)). Each one keeps its state from
 frame to frame, so a long signal cut into frames gives the same output as in one piece.
 
 ## DC offset and IQ imbalance
@@ -59,6 +60,21 @@ before the deviation only shifts the values:
 
 The frames have to start on a symbol; [`detect`](../reference/sync.md#r4dio.sync.detect)
 finds a preamble first.
+
+## GMSK and differential detection
+
+[`diff_demod`](../reference/demod.md#r4dio.demod.diff_demod) reads, once per symbol, the
+phase turned over one or several symbols. It demodulates the differential PSK, and the
+continuous-phase modulations such as GMSK, where each bit turns the phase by about
+$\pm\pi/2$: over one bit its sign is the bit; over two bits, the phase is about $\pm\pi$
+or 0, whether the two bits are equal or not, which is less sensitive to the interference
+between bits of a narrow Gaussian filter (here BT = 0.3) and directly undoes a NRZI coding.
+Like `fsk_demod`, it needs neither the phase nor, if small, the frequency of the carrier.
+A low-pass filter at about the bit rate comes first:
+
+```python
+--8<-- "receiver.py:gmsk"
+```
 
 ## PPM
 

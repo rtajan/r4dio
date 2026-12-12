@@ -10,3 +10,5 @@
 ::: r4dio.demod.am_demod
 
 ::: r4dio.demod.fsk_demod
+
+::: r4dio.demod.diff_demod

@@ -44,7 +44,7 @@ def test_smoothing_across_frames():
     x = QPSK[rng.integers(0, 4, 4000)] + 0.05 * (rng.standard_normal(4000) + 1j * rng.standard_normal(4000))
     frames = x.reshape(4, 1000)
     e2 = None
-    src = r4.array(frames[:1])
+    src = r4.array(frames[:1].copy())  # a copy: the source shares the memory of its array
     with spu.sequence() as seq:
         y = r4.evm(src, QPSK, alpha=0.25)
     for f in frames:
