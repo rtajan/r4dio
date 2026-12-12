@@ -23,7 +23,7 @@ def detect(
     method: str = "ncc",
     n_lags: Optional[int] = None,
 ) -> spu.Socket:
-    """Finds a known sequence (preamble) in each frame and outputs the frames aligned on it.
+    r"""Finds a known sequence (preamble) in each frame and outputs the frames aligned on it.
 
     $$s[d] = \\frac{\\left|\\sum_i \\overline{p[i]}\\, x[d + i\\, s_{ps}]\\right|^2}
     {\\sum_i |x[d + i\\, s_{ps}]|^2 \\sum_i |p[i]|^2} \\in [0, 1]$$
