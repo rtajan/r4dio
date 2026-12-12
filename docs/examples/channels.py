@@ -1,4 +1,4 @@
-"""Channels: a QPSK signal through a test channel, the blind estimation of its SNR, the EVM and MER of 16-QAM."""
+"""Channels: a QPSK signal through a test channel, the blind estimation of its SNR, a fading, the EVM and MER of 16-QAM."""
 
 import numpy as np
 import streampu as spu
@@ -29,6 +29,19 @@ print(f"{e.task.module.snr:.1f} dB")  # about 0 dB
 # a 0.7 dB margin: 10 frames of 1000 symbols, and the noise differs between C++ libraries (libc++, libstdc++)
 assert abs(snr_10 - 10) < 0.7 and abs(e.task.module.snr) < 0.7
 assert np.fromfile("rx.cf32", np.complex64).size == 20 * n_sym
+
+# --8<-- [start:fading]
+# a carrier of 900 MHz, 100 km/h, 1 Msample/s: fd = v fc / (c fs) = 8.3e-5 cycle per sample
+fd = 100 / 3.6 * 900e6 / (3e8 * 1e6)
+ones = r4.array(np.ones(2_000_000, np.complex64))
+for fading, K in (("rayleigh", 0.0), ("rice", 10.0)):
+    h = r4.channel(ones, fading=fading, doppler=fd, k_factor=K, seed=1).numpy.view(np.complex64)[0]
+    p_db = 10 * np.log10(np.abs(h) ** 2)
+    print(f"{fading}: {100 * np.mean(p_db < -10):.1f} % of the time below -10 dB")
+# rayleigh: 10.8 % of the time below -10 dB (theory: 9.5 %)
+# rice: 0.0 % of the time below -10 dB
+# --8<-- [end:fading]
+assert 0.06 < np.mean(10 * np.log10(np.abs(r4.channel(ones, fading="rayleigh", doppler=fd, seed=1).numpy.view(np.complex64)[0]) ** 2) < -10) < 0.13
 
 # --8<-- [start:evm]
 qam16 = np.array([a + 1j * b for a in (-3, -1, 1, 3) for b in (-3, -1, 1, 3)]) / np.sqrt(10)  # power 1
