@@ -101,7 +101,7 @@ def _source(n, polys, seeds, skip, per_frame, dtype, n_frames) -> spu.Socket:
         raise TypeError(f"the dtype of the bits is one of {', '.join(_DTYPES)}, got {dtype}.")
     if n < 1 or n_frames < 1 or skip < 0:
         raise ValueError("'n' and 'n_frames' have to be positive, 'skip' non-negative.")
-    mdl = getattr(_cpp, f"Sequence_source_{dtype}")(int(n), polys, seeds, int(skip), bool(per_frame))
+    mdl = getattr(_cpp, f"LFSR_source_{dtype}")(int(n), polys, seeds, int(skip), bool(per_frame))
     mdl.n_frames = int(n_frames)
     register(mdl.generate)
     return mdl.generate()
@@ -146,7 +146,7 @@ def lfsr(
         TypeError: unknown dtype.
 
     Notes:
-        Module `Sequence_source_<dtype>`, task `generate`, socket `out`. Replicable with
+        Module `LFSR_source_<dtype>`, task `generate`, socket `out`. Replicable with
         `per_frame=True` (its bits are computed once); otherwise not, and `reset()` starts
         the sequence again. The first bit is the first one the register computes, from its seed.
 
@@ -174,13 +174,13 @@ def gold(
 
     $$c[k] = s_1[k + K] \\oplus s_2[k + K]$$
 
-    where $s_1$ and $s_2$ are the sequences of [`lfsr`][r4dio.sequence.lfsr] and $K$ is
+    where $s_1$ and $s_2$ are the sequences of [`lfsr`][r4dio.bitseq.lfsr] and $K$ is
     `skip`. With a preferred pair of polynomials, the seeds give a family of sequences of low
     cross-correlation (scrambling and spreading codes, cell or user identities).
 
     Args:
         n: number of bits per frame.
-        polynomials: the two registers, as in [`lfsr`][r4dio.sequence.lfsr]: such as
+        polynomials: the two registers, as in [`lfsr`][r4dio.bitseq.lfsr]: such as
             `([5, 2], [5, 4, 3, 2])` or `("1 + x^2 + x^5", "1 + x^2 + x^3 + x^4 + x^5")`.
         seeds: the initial contents of the two registers, strings of bits; `None` for all ones.
         skip: $K$, the number of bits dropped at the start.
@@ -192,11 +192,11 @@ def gold(
         The output socket of the task `generate`, `n` bits per frame.
 
     Raises:
-        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or not two registers.
+        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or not two registers.
         TypeError: unknown dtype.
 
     Notes:
-        Module `Sequence_source_<dtype>`, task `generate`, socket `out`; replicable with
+        Module `LFSR_source_<dtype>`, task `generate`, socket `out`; replicable with
         `per_frame=True`. For instance, the pseudo-random sequence of 5G NR (TS 38.211, 5.2.1),
         whose registers hold $x(30), \\dots, x(0)$ and whose first 31 bits are their seeds, is
         `gold(n, ([31, 28], [31, 30, 29, 28]), ("0" * 30 + "1", f"{c_init:031b}"), skip=1600 - 31)`.
@@ -242,9 +242,9 @@ def scramble(
     $$y[k] = x[k] \\oplus s[k] \\quad \\text{(bits)}, \\qquad y[k] = (1 - 2 s[k])\\, x[k] \\quad \\text{(soft values)}$$
 
     Scrambling breaks the long runs of identical bits and spreads the spectrum; the receiver
-    applies the same operation, [`descramble`][r4dio.sequence.descramble], with the same
-    sequence. The sequence is the one of [`lfsr`][r4dio.sequence.lfsr], or of
-    [`gold`][r4dio.sequence.gold] when two polynomials and two seeds are given.
+    applies the same operation, [`descramble`][r4dio.bitseq.descramble], with the same
+    sequence. The sequence is the one of [`lfsr`][r4dio.bitseq.lfsr], or of
+    [`gold`][r4dio.bitseq.gold] when two polynomials and two seeds are given.
 
     Args:
         x: socket of bits (0 or 1) or, with `soft=True`, of soft values (LLR, $\\pm 1$
@@ -263,7 +263,7 @@ def scramble(
         The scrambled socket, same size and dtype.
 
     Raises:
-        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or negative `skip`.
+        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`.
         TypeError: dtype of `x` other than int8, int32, float32 or float64.
 
     Notes:
@@ -288,7 +288,7 @@ def descramble(
     soft: bool = False,
     per_frame: bool = True,
 ) -> spu.Socket:
-    """Descrambler: the inverse of [`scramble`][r4dio.sequence.scramble], with the same sequence.
+    """Descrambler: the inverse of [`scramble`][r4dio.bitseq.scramble], with the same sequence.
 
     An additive scrambler is its own inverse ($x \\oplus s \\oplus s = x$): this is the same
     operation, in a task named `descramble`. With `soft=True`, it descrambles the LLR of the
@@ -306,7 +306,7 @@ def descramble(
         The descrambled socket, same size and dtype.
 
     Raises:
-        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or negative `skip`.
+        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`.
         TypeError: dtype of `x` other than int8, int32, float32 or float64.
 
     Notes:

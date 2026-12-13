@@ -4,11 +4,11 @@ The examples of this page assume `import numpy as np`, `import streampu as spu` 
 `import r4dio as r4`; each one runs as written in the tests.
 
 A linear feedback shift register (LFSR) gives a pseudo-random sequence of bits from a
-polynomial and a seed. [`lfsr`](../reference/sequence.md#r4dio.sequence.lfsr) is a source of
-these bits (a PRBS for a test, a known header), [`gold`](../reference/sequence.md#r4dio.sequence.gold)
+polynomial and a seed. [`lfsr`](../reference/bitseq.md#r4dio.bitseq.lfsr) is a source of
+these bits (a PRBS for a test, a known header), [`gold`](../reference/bitseq.md#r4dio.bitseq.gold)
 sums the sequences of two registers (scrambling and spreading codes), and
-[`scramble`](../reference/sequence.md#r4dio.sequence.scramble) and
-[`descramble`](../reference/sequence.md#r4dio.sequence.descramble) flip data with them. No
+[`scramble`](../reference/bitseq.md#r4dio.bitseq.scramble) and
+[`descramble`](../reference/bitseq.md#r4dio.bitseq.descramble) flip data with them. No
 standard is built in: its polynomials and seeds are arguments.
 
 ## Polynomials and seeds

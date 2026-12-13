@@ -15,7 +15,7 @@ nav:
       - Demodulation and front end: guides/receiver.md
       - OFDM: guides/ofdm.md
       - Channels, SNR and test signals: guides/channels.md
-      - Binary sequences and scrambling: guides/sequence.md
+      - Binary sequences and scrambling: guides/bitseq.md
       - Measuring estimators: guides/stats.md
       - Files of samples: guides/files.md
       - Radio devices: guides/devices.md
@@ -32,7 +32,7 @@ nav:
       - Front-end corrections: reference/frontend.md
       - Demodulators: reference/demod.md
       - Pulse-position modulation: reference/modem.md
-      - Binary sequences: reference/sequence.md
+      - Binary sequences: reference/bitseq.md
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
       - Channels: reference/channels.md
