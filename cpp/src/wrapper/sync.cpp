@@ -99,9 +99,10 @@ r4dio::wrapper::wrap_sync(py::module_& m)
             using M = r4dio::Costas<R>;
             py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(m, ("Costas_" + d).c_str(),
                                                                                "Phase loop for M-PSK signals.");
-            c.def(py::init<const size_t, const size_t, const double, const double, const double>(), "n"_a, "M"_a,
-                  "bandwidth"_a, "damping"_a, "offset"_a);
+            c.def(py::init<const size_t, const size_t, const double, const double, const double, const double>(),
+                  "n"_a, "M"_a, "bandwidth"_a, "damping"_a, "offset"_a, "nu0"_a = 0.0);
             c.def_property_readonly("M", &M::get_M)
+              .def_property_readonly("nu0", &M::get_nu0, "Initial frequency of the loop, in cycles per sample.")
               .def_property_readonly("bandwidth", &M::get_bandwidth)
               .def_property_readonly("damping", &M::get_damping)
               .def_property_readonly("offset", &M::get_offset)

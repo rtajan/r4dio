@@ -72,3 +72,30 @@ soft = r4.ppm_demod(rx, 4)  # energy of the first half minus that of the second
 print(int(np.sum((soft.numpy[0] > 0) != bits)), "errors")  # 0 errors
 # --8<-- [end:ppm]
 assert np.all((soft.numpy[0] > 0) == bits)
+
+# --8<-- [start:gmsk]
+from math import erf
+
+
+def gmsk(bits, sps, bt):
+    """GMSK (h = 1/2): each bit turns the phase by +-pi/2 through a Gaussian frequency pulse."""
+    u = np.arange(-2 * sps, 2 * sps) / sps  # 4 bits of pulse, centred on its bit
+    a = 2 * np.pi * bt / np.sqrt(np.log(2))
+    g = np.array([erf(a * (v + 0.5) / np.sqrt(2)) - erf(a * (v - 0.5) / np.sqrt(2)) for v in u])
+    pulses = np.kron(2.0 * bits - 1, np.r_[np.zeros(sps // 2), 1, np.zeros(sps - sps // 2 - 1)])
+    f = np.convolve(pulses, g / g.sum() / 4)[2 * sps : 2 * sps + pulses.size]  # cycles per sample
+    return np.exp(2j * np.pi * np.cumsum(f))
+
+
+sps = 8
+bits = rng.integers(0, 2, 20_000)
+x = r4.array(gmsk(bits, sps, bt=0.3).astype(np.complex64))
+y = r4.channel(x, snr=10.0 - 10 * np.log10(sps), nu=1e-3, phase=1.0, seed=1)  # Eb/N0 = 10 dB
+z = r4.fir(y, r4.design.lowpass(4 * sps + 1, 0.6 / sps))  # about the bit rate
+d1 = r4.diff_demod(z, sps, delay=1).numpy[0][2:]  # the filter delays by 2 bits
+d2 = r4.diff_demod(z, sps, delay=2).numpy[0][2:]
+b = bits[:-2]
+print(f"1 bit: {np.mean((d1 > 0) != b):.3f}, 2 bits: {np.mean((np.abs(d2[1:]) < np.pi / 2) != (b[1:] ^ b[:-1])):.3f}")
+# 1 bit: 0.038, 2 bits: 0.021  (bit error rates; the 2-bit decision gives b[k] xor b[k-1])
+# --8<-- [end:gmsk]
+assert np.mean((d1 > 0) != b) < 0.06 and np.mean((np.abs(d2[1:]) < np.pi / 2) != (b[1:] ^ b[:-1])) < 0.03

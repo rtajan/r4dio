@@ -18,6 +18,14 @@ r4dio::wrapper::wrap_channel(py::module_& m)
             m, class_name<R, IQ>("Channel").c_str(), "Test channel: gain, phase, frequency, phase noise, AWGN.");
           c.def(py::init<const size_t, const R, const R, const double, const R, const R, const uint64_t>(), "n"_a,
                 "noise"_a, "gain"_a, "nu"_a, "phase"_a, "phase_noise"_a, "seed"_a);
+          c.def(py::init<const size_t, const R, const R, const double, const R, const R, const uint64_t, const double,
+                         const double, const size_t>(),
+                "n"_a, "noise"_a, "gain"_a, "nu"_a, "phase"_a, "phase_noise"_a, "seed"_a, "doppler"_a, "k_factor"_a,
+                "n_sinusoids"_a);
+          c.def_property_readonly("faded", &M::get_faded, "With a flat fading.")
+            .def_property_readonly("doppler", &M::get_doppler, "Maximal Doppler of the fading, cycles per sample.")
+            .def_property_readonly("k_factor", &M::get_k_factor, "Rice factor of the fading (0: Rayleigh).")
+            .def_property_readonly("n_sinusoids", &M::get_n_sinusoids);
           c.def_property("noise", &M::get_noise, &M::set_noise, "Noise power; a change applies from the next frame.")
             .def_property("gain", &M::get_gain, &M::set_gain, "Gain; a change applies from the next frame.")
             .def_property("nu", &M::get_nu, &M::set_nu, "Frequency offset in cycles per sample; from the next frame.")
@@ -40,6 +48,21 @@ r4dio::wrapper::wrap_channel(py::module_& m)
     };
     snr.template operator()<float>();
     snr.template operator()<double>();
+    auto evm = [&m]<typename R>()
+    {
+        using M = r4dio::EVM<R>;
+        py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+          m, ("EVM_" + dtype_name<R>()).c_str(), "Error vector magnitude and MER against a constellation.");
+        c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const R>(), "n"_a, "points"_a, "alpha"_a);
+        c.def_property_readonly("alpha", &M::get_alpha)
+          .def_property_readonly("points", &M::get_points)
+          .def_property_readonly("evm", &M::get_evm, "Last EVM (rms, relative to the constellation).")
+          .def_property_readonly("mer", &M::get_mer, "Last MER, in dB.")
+          .def_property_readonly("peak", &M::get_peak, "Peak EVM of the last frame.");
+        def_block_properties<M>(c);
+    };
+    evm.template operator()<float>();
+    evm.template operator()<double>();
     auto stats = [&m]<typename R>()
     {
         using M = r4dio::Stats<R>;

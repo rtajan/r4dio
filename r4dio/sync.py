@@ -509,7 +509,7 @@ def pilot_sync(
 
 
 def costas(
-    x: spu.Socket, M: int, offset: float = 0.0, bandwidth: float = 0.01, damping: float = 0.7071
+    x: spu.Socket, M: int, offset: float = 0.0, bandwidth: float = 0.01, damping: float = 0.7071, nu0: float = 0.0
 ) -> spu.Socket:
     """Phase loop of an M-PSK signal: removes the phase and a small residual frequency.
 
@@ -517,7 +517,10 @@ def costas(
     $y = x\\, e^{-j\\theta}$, the error $e = \\arg(y^M e^{-jM\\varphi_0}) / M$ (the phase of
     $y$ to the nearest point of the constellation) drives a second order loop:
     $\\omega \\leftarrow \\omega + K_i e$, $\\theta \\leftarrow \\theta + K_p e + \\omega$.
-    $M = 2$ is the Costas loop of BPSK.
+    $M = 2$ is the Costas loop of BPSK. $M = 1$ is the phase-locked loop (PLL) of an
+    unmodulated carrier or of a tone: $e = \\arg(y)$, and `nu0` starts the loop at the
+    known frequency of the tone (in cycles per sample), around which it locks within
+    roughly its bandwidth.
 
     Args:
         x: IQ socket, one sample per symbol, `float32` or `float64`.
@@ -526,6 +529,8 @@ def costas(
             $\\pi/4$ for the QPSK $(\\pm 1 \\pm j)/\\sqrt 2$.
         bandwidth: normalized loop bandwidth $B_n T$, in $(0, 1)$.
         damping: damping factor $\\zeta$.
+        nu0: initial frequency $\\omega_0 / 2\\pi$ of the loop, in cycles per sample, also
+            after `reset()`.
 
     Returns:
         The corrected symbols, same dtype and size. The phase is known modulo $2\\pi/M$:
@@ -545,12 +550,21 @@ def costas(
         >>> y = r4.costas(r4.array((sym * np.exp(0.3j)).astype(np.complex64)), 4, offset=np.pi / 4)
         >>> print(round(y.task.module.phase, 3))
         0.3
+
+        A PLL ($M = 1$) on a tone at 0.1013 cycle per sample, started at 0.1:
+
+        >>> tone = np.exp(2j * np.pi * 0.1013 * np.arange(20_000) + 1.0j)
+        >>> y = r4.costas(r4.array(tone), 1, nu0=0.1, bandwidth=0.02)
+        >>> print(round(y.task.module.nu, 4), np.round(y.numpy.view(np.complex128)[0, -1], 3) + 0)  # + 0: no -0.0
+        0.1013 (1+0j)
     """
     _iq_float(x, "costas")
     if M < 1 or not 0 < bandwidth < 1 or not damping > 0:
         raise ValueError("'M' >= 1, 'bandwidth' in (0, 1) and 'damping' > 0 are required.")
+    if not -0.5 <= nu0 < 0.5:
+        raise ValueError(f"'nu0' has to be in [-0.5, 0.5), got {nu0}.")
     mdl = getattr(_cpp, f"Costas_{x.dtype.name}")(
-        n_samples(x, True), int(M), float(bandwidth), float(damping), float(offset)
+        n_samples(x, True), int(M), float(bandwidth), float(damping), float(offset), float(nu0)
     )
     mdl.n_frames = n_frames(x)
     register(mdl.track)

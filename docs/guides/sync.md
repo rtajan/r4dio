@@ -98,3 +98,15 @@ periodogram at low SNR.
 The blind [`coarse_freq`](../reference/sync.md#r4dio.sync.coarse_freq) is the Rife and
 Boorstyn estimator applied to $x^M$ instead of the pilots.
 
+### Phase-locked loop
+
+With $M = 1$, `costas` is the phase-locked loop of an unmodulated carrier or of a tone:
+its error is the phase of the sample itself. `nu0` starts it at the known frequency of
+the tone, and it locks if the tone is within about its bandwidth; it then follows the
+drift, and its output is the tone brought to 0 Hz and to the phase 0, so that the mean of
+a frame is its amplitude. A narrower `bandwidth` follows more slowly, with less jitter:
+
+```python
+--8<-- "pll.py:pll"
+```
+

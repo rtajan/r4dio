@@ -31,6 +31,17 @@ r4dio::wrapper::wrap_receiver(py::module_& m)
             def_block_properties<M>(c);
         }
         {
+            using M = r4dio::Diff_demod<R>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+              m, class_name<R, true>("Diff_demod").c_str(), "Phase turned over a number of symbols.");
+            c.def(py::init<const size_t, const size_t, const size_t, const size_t>(), "n"_a, "sps"_a, "delay"_a,
+                  "offset"_a);
+            c.def_property_readonly("sps", &M::get_sps)
+              .def_property_readonly("delay", &M::get_delay)
+              .def_property_readonly("offset", &M::get_offset);
+            def_block_properties<M>(c);
+        }
+        {
             using M = r4dio::FSK_demod<R>;
             py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
               m, class_name<R, true>("FSK_demod").c_str(), "Mean frequency of each symbol.");

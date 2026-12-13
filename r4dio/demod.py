@@ -1,4 +1,4 @@
-"""Demodulators of an IQ signal: FM (with de-emphasis), AM (envelope) and FSK.
+"""Demodulators of an IQ signal: FM (with de-emphasis), AM (envelope), FSK and differential phase.
 
 They keep their memory from one frame to the next (the last sample, the filter, the mean
 envelope): they are not replicable, and `y.task.module.reset()` clears their memory.
@@ -165,3 +165,64 @@ def fsk_demod(
         if v is not None and not v > 0:
             raise ValueError(f"'{name}' has to be positive, got {v}.")
     return _iq_module("FSK", x, iq, int(sps), float(deviation / (fs or 1.0)))
+
+
+def diff_demod(
+    x: spu.Socket, sps: int, delay: int = 1, offset: Optional[int] = None, iq: Optional[bool] = None
+) -> spu.Socket:
+    """Differential phase detector: the phase turned over `delay` symbols, once per symbol.
+
+    $$y[k] = \\arg\\left(x[t_k]\\, x^*[t_k - D L]\\right), \\qquad t_k = k L + o$$
+
+    with $L$ = `sps`, $D$ = `delay` and $o$ = `offset`, in radians in $(-\\pi, \\pi]$.
+    Non-coherent, like [`fsk_demod`][r4dio.demod.fsk_demod]: it needs neither the phase of
+    the carrier nor, if small, its frequency (an offset $\\nu$ adds $2\\pi\\nu D L$). It
+    demodulates the signals whose information is in the phase changes:
+
+    - differential PSK (DBPSK, DQPSK): the phase change over one symbol, `delay=1`;
+    - CPM such as GMSK or MSK (modulation index $h = 1/2$): each bit turns the phase by
+      about $\\pm\\pi/2$. With `delay=1`, the sign of $y$ gives the bit; with `delay=2`,
+      $y$ is about $\\pm\\pi$ when two successive bits are equal and 0 otherwise, so
+      $|y| < \\pi/2$ gives their exclusive or (it undoes a NRZI coding of the bits) and
+      suffers less from the intersymbol interference of a narrow Gaussian filter.
+
+    A low-pass filter of about the symbol rate before it limits the noise (the products of
+    two noisy samples suffer from all the noise of the band).
+
+    Args:
+        x: IQ socket, `float32` or `float64`, whose frames start on a symbol.
+        sps: number of samples per symbol $L$, dividing the frame.
+        delay: number of symbols $D \\geq 1$ between the two samples.
+        offset: sample $o$ of each symbol at which the phase is read, in $[0, L)$; by
+            default $L - 1$, the end of the symbol: right for a phase that turns during
+            the symbol (CPM), and where the pulse ends for a PSK whose frames start at
+            the beginning of the symbol pulse.
+        iq: `True` (the only possible mode), optional when known.
+
+    Returns:
+        The real socket of one phase per symbol, `n / sps` values per frame.
+
+    Raises:
+        ValueError: real input, `sps` that does not divide the frame, `delay` < 1 or
+            `offset` out of $[0, L)$.
+
+    Notes:
+        Module `Diff_demod_<dtype>_iq`, task `demodulate`. The first $D L$ samples are
+        compared with the last ones of the previous frame (1 at the start). The timing has
+        to be known (a frame aligned on the symbols, e.g. after
+        [`detect`][r4dio.sync.detect]). Not replicable; `reset()` clears the memory.
+
+    Examples:
+        >>> bits = np.array([1, 0, 0, 1, 1, 0])
+        >>> phase = np.pi * np.cumsum(bits)  # DBPSK: a turn of pi for a 1
+        >>> x = np.repeat(np.exp(1j * phase), 4)  # 4 samples per symbol
+        >>> y = r4.diff_demod(r4.array(x), sps=4)
+        >>> print((np.abs(y.numpy[0]) > np.pi / 2).astype(int))  # the first one against 1
+        [1 0 0 1 1 0]
+    """
+    if not sps > 0 or n_samples(x, True) % sps:
+        raise ValueError(f"'sps' has to divide the {n_samples(x, True)} samples of a frame, got {sps}.")
+    offset = sps - 1 if offset is None else offset
+    if delay < 1 or not 0 <= offset < sps:
+        raise ValueError(f"'delay' >= 1 and 'offset' in [0, {sps}) are required, got {delay} and {offset}.")
+    return _iq_module("Diff", x, iq, int(sps), int(delay), int(offset))
