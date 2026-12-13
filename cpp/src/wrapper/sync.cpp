@@ -19,10 +19,21 @@ r4dio::wrapper::wrap_sync(py::module_& m)
             m, class_name<R, IQ>("Detector").c_str(), "Detection of a known sequence and alignment of the frames.");
           c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const size_t, const R, const size_t>(), "n"_a,
                 "preamble"_a, "sps"_a, "threshold"_a, "n_lags"_a = 0);
+          c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const std::vector<size_t>&,
+                         const std::vector<size_t>&, const size_t, const R, const size_t, const int, const double,
+                         const size_t, const bool>(),
+                "n"_a, "symbols"_a, "positions"_a, "fields"_a, "sps"_a, "threshold"_a, "n_lags"_a, "method"_a,
+                "nu_max"_a, "n_nu"_a, "correct"_a);
           c.def_property_readonly("sps", &M::get_sps)
             .def_property_readonly("n_lags", &M::get_n_lags, "0: NCC; K > 0: differential score (DNCC) on K lags.")
             .def_property_readonly("threshold", &M::get_threshold)
-            .def_property_readonly("preamble", &M::get_preamble)
+            .def_property_readonly("preamble", &M::get_preamble, "The known symbols.")
+            .def_property_readonly("positions", &M::get_positions, "Positions of the known symbols, in symbols.")
+            .def_property_readonly("fields", &M::get_fields, "Field of each known symbol.")
+            .def_property_readonly("method", &M::get_method, "0: NCC (DNCC if n_lags > 0), 1: Chiani, 2: JDA.")
+            .def_property_readonly("nu_max", &M::get_nu_max)
+            .def_property_readonly("n_nu", &M::get_n_nu)
+            .def_property_readonly("correct", &M::get_correct)
             .def_property_readonly("n_skipped", &M::get_n_skipped, "Frames skipped (best score below the threshold).");
           def_block_properties<M>(c);
       });
@@ -41,7 +52,8 @@ r4dio::wrapper::wrap_sync(py::module_& m)
           .def_property_readonly("detector_gain", &M::get_detector_gain)
           .def_property_readonly("period", &M::get_period, "Current symbol period, in samples.")
           .def_property_readonly("n_skipped", &M::get_n_skipped, "Frames skipped for lack of symbols.")
-          .def_property_readonly("queue_size", &M::get_queue_size, "Symbols waiting in the queue.");
+          .def_property_readonly("queue_size", &M::get_queue_size, "Symbols waiting in the queue.")
+          .def_property("hold", &M::get_hold, &M::set_hold, "Symbols over which the period is held (1: every symbol).");
         def_block_properties<M>(c);
     };
     gardner.template operator()<float>();
@@ -68,8 +80,14 @@ r4dio::wrapper::wrap_sync(py::module_& m)
             c.def(py::init<const size_t, const std::vector<std::complex<R>>&, const std::vector<size_t>&, const size_t,
                            const double, const int, const size_t>(),
                   "n"_a, "pilots"_a, "positions"_a, "n_lags"_a, "alpha"_a, "method"_a = 0, "n_fft"_a = 0);
+            c.def(py::init<const size_t, const std::vector<std::vector<std::complex<R>>>&, const std::vector<size_t>&,
+                           const size_t, const double, const int, const size_t>(),
+                  "n"_a, "blocks"_a, "positions"_a, "n_lags"_a, "alpha"_a, "method"_a, "n_fft"_a);
             c.def_property_readonly("n_lags", &M::get_n_lags)
-              .def_property_readonly("method", &M::get_method, "0: Luise-Reggiannini, 1: Mengali-Morelli, 2: Rife-Boorstyn.")
+              .def_property_readonly("method", &M::get_method,
+                                     "0: Luise-Reggiannini, 1: Mengali-Morelli, 2: Rife-Boorstyn, 3: phase only, 4: fine "
+                                     "(first and last blocks).")
+              .def_property_readonly("blocks", &M::get_blocks)
               .def_property_readonly("n_fft", &M::get_n_fft)
               .def_property_readonly("alpha", &M::get_alpha)
               .def_property_readonly("positions", &M::get_positions)

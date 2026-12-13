@@ -29,6 +29,27 @@ depend on $\nu$ at all. It costs $K$ (`n_lags`, $L/4$ by default) times the plai
 needs about 3 dB more SNR; with $L = 32$ and $\nu = 0.03$, the plain score never finds the
 preamble while the differential one finds it 99 % of the time at 0 dB.
 
+### Known symbols spread over the frame
+
+Many bursts carry their known symbols in several fields: a preamble, blocks of pilots, a
+postamble. `detect` takes them as a list of `(position, symbols)`, the position in symbols
+from the start of the frame. All of them add to the score, which detects better than the
+preamble alone, but over a long span a frequency offset turns the phase from one field to
+the next, and the plain score, which adds them coherently, loses its peak. Two methods
+are made for that:
+
+- `method="chiani"` adds the moduli of the correlations of the fields: the phase of each
+  field does not matter any more. It costs no more than the plain score, and only needs
+  each field to be short before the offset.
+- `method="jda"` (joint data-aided) searches the offset and the frequency together, on a
+  grid of `n_nu` frequencies of $[-\nu_{max}, \nu_{max})$: it keeps the coherent gain of all
+  the fields, gives the frequency (socket `nu`) and corrects the frames by it; it costs
+  `n_nu` times the plain score.
+
+```python
+--8<-- "sync.py:fields"
+```
+
 ## Variable number of symbols
 
 With a clock drift, a frame of $N$ samples holds a little more or a little less than
