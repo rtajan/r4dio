@@ -1,5 +1,5 @@
-r"""Binary sequences of linear feedback shift registers (LFSR): m-sequences, Gold sequences, and
-the additive scrambler that they drive.
+r"""Binary sequences of linear feedback shift registers (LFSR): m-sequences, Gold sequences, the
+additive scrambler that they drive, and the self-synchronizing scrambler.
 
 A register is written as in the standards, with no standard built in:
 
@@ -213,12 +213,42 @@ def gold(
     return _source(n, polys, seeds, skip, per_frame, dtype, n_frames)
 
 
-def _scrambler(x, polynomial, seed, skip, soft, per_frame, task) -> spu.Socket:
+def _self_scrambler(x, polynomial, seed, skip, soft, per_frame, task) -> spu.Socket:
+    if soft:
+        raise ValueError("the self-synchronizing scrambler processes hard bits (0 or 1): 'soft' has to be False.")
+    if skip:
+        raise ValueError("'skip' has no meaning for the self-synchronizing scrambler: its register holds the bits sent.")
+    if isinstance(polynomial, (list, tuple)) and polynomial and all(isinstance(p, (list, tuple, str)) for p in polynomial):
+        raise ValueError("the self-synchronizing scrambler has one register: give one polynomial, such as [7, 4].")
+    _register(polynomial, None)  # checks the taps
+    taps = _parse(polynomial) if isinstance(polynomial, str) else [int(t) for t in polynomial]
+    m = max(taps)
+    if seed is None:
+        seed = "1" * m
+    if not isinstance(seed, str) or len(seed) != m or set(seed) - {"0", "1"}:
+        raise ValueError(f"the seed is the content of the {m} cells of the register, a string of {m} bits, got {seed!r}.")
+    n_frames = x.task.module.n_frames
+    mdl = getattr(_cpp, f"Self_scrambler_{x.dtype.name}")(
+        x.n_elmts // n_frames,
+        sum(1 << (t - 1) for t in taps),
+        m,
+        sum(int(c) << i for i, c in enumerate(seed)),
+        bool(per_frame),
+        task == "descramble",
+    )
+    mdl.n_frames = n_frames
+    register(getattr(mdl, task))
+    return getattr(mdl, task)(x)
+
+
+def _scrambler(x, polynomial, seed, skip, soft, per_frame, task, self_sync=False) -> spu.Socket:
     dtype = x.dtype.name
     if dtype not in _DTYPES:
         raise TypeError(f"the scrambler processes {', '.join(_DTYPES)} sockets, '{x.name}' is {dtype}.")
     if skip < 0:
         raise ValueError(f"'skip' has to be non-negative, got {skip}.")
+    if self_sync:
+        return _self_scrambler(x, polynomial, seed, skip, soft, per_frame, task)
     polys, seeds = _spec(polynomial, seed)
     n_frames = x.task.module.n_frames
     mdl = getattr(_cpp, f"Scrambler_{dtype}")(
@@ -236,6 +266,7 @@ def scramble(
     skip: int = 0,
     soft: bool = False,
     per_frame: bool = True,
+    self_sync: bool = False,
 ) -> spu.Socket:
     """Additive scrambler: the bits of an LFSR (or Gold) sequence $s$ flip the data.
 
@@ -245,6 +276,15 @@ def scramble(
     applies the same operation, [`descramble`][r4dio.bitseq.descramble], with the same
     sequence. The sequence is the one of [`lfsr`][r4dio.bitseq.lfsr], or of
     [`gold`][r4dio.bitseq.gold] when two polynomials and two seeds are given.
+
+    With `self_sync=True`, the scrambler is self-synchronizing (multiplicative): its register
+    holds the last bits sent, and
+
+    $$y[k] = x[k] \\oplus y[k - t_1] \\oplus y[k - t_2] \\oplus \\dots$$
+
+    for the taps $t_1, t_2, \\dots$ The descrambler, $x[k] = y[k] \\oplus y[k - t_1] \\oplus \\dots$,
+    needs no synchronization: whatever its seed, it outputs the data after $m$ bits (the degree
+    of the polynomial), and an error on the line gives one more error per tap. Hard bits only.
 
     Args:
         x: socket of bits (0 or 1) or, with `soft=True`, of soft values (LLR, $\\pm 1$
@@ -257,27 +297,35 @@ def scramble(
         soft: `False` for bits ($x \\oplus s$), `True` for soft values (sign changed where
             $s = 1$).
         per_frame: `True` to start the sequence again at each frame (a scrambler aligned on the
-            frames), `False` to go on from frame to frame.
+            frames), `False` to go on from frame to frame. With `self_sync`, `True` loads the
+            seed in the register at each frame.
+        self_sync: `True` for the self-synchronizing scrambler (one register, bits, no `skip`).
+            Its seed is then the bits sent before the first one: the last one first.
 
     Returns:
         The scrambled socket, same size and dtype.
 
     Raises:
-        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`.
+        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`; with `self_sync`,
+            two registers, `soft=True` or a `skip`.
         TypeError: dtype of `x` other than int8, int32, float32 or float64.
 
     Notes:
         Module `Scrambler_<dtype>`, task `scramble`, sockets `in` and `out`. Replicable with
         `per_frame=True` (the bits of a frame are computed once); otherwise not, and `reset()`
         starts the sequence again. For instance, the base-band scrambler of DVB-S2 is
-        `scramble(x, "1 + x^14 + x^15", "100101010000000")`.
+        `scramble(x, "1 + x^14 + x^15", "100101010000000")`. With `self_sync`, module
+        `Self_scrambler_<dtype>`, replicable with `per_frame=True`; the scrambler of 802.11b
+        (long preamble) is `scramble(x, [7, 4], "1101100", self_sync=True)`.
 
     Examples:
         >>> x = spu.array(np.zeros(7, dtype=np.int32))
         >>> print(r4.scramble(x, [3, 2]).numpy)  # zeros give the sequence itself
         [[0 0 1 0 1 1 1]]
+        >>> print(r4.scramble(x, [3, 2], "100", self_sync=True).numpy)  # y[k] = x[k] ^ y[k-2] ^ y[k-3]
+        [[0 1 1 1 0 0 1]]
     """
-    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "scramble")
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "scramble", self_sync)
 
 
 def descramble(
@@ -287,12 +335,15 @@ def descramble(
     skip: int = 0,
     soft: bool = False,
     per_frame: bool = True,
+    self_sync: bool = False,
 ) -> spu.Socket:
     """Descrambler: the inverse of [`scramble`][r4dio.bitseq.scramble], with the same sequence.
 
     An additive scrambler is its own inverse ($x \\oplus s \\oplus s = x$): this is the same
     operation, in a task named `descramble`. With `soft=True`, it descrambles the LLR of the
-    demodulator before the decoder.
+    demodulator before the decoder. With `self_sync=True`, it inverts the self-synchronizing
+    scrambler, $x[k] = y[k] \\oplus y[k - t_1] \\oplus \\dots$: its seed does not have to be the
+    one of the scrambler, only its $m$ first bits depend on it.
 
     Args:
         x: scrambled socket: bits, or soft values with `soft=True`.
@@ -301,22 +352,27 @@ def descramble(
         skip: number of bits of the sequence dropped at the start.
         soft: `False` for bits, `True` for soft values.
         per_frame: `True` to start the sequence again at each frame, `False` to go on.
+        self_sync: `True` for the self-synchronizing descrambler (one register, bits).
 
     Returns:
         The descrambled socket, same size and dtype.
 
     Raises:
-        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`.
+        ValueError: as [`lfsr`][r4dio.bitseq.lfsr], or negative `skip`; with `self_sync`,
+            two registers, `soft=True` or a `skip`.
         TypeError: dtype of `x` other than int8, int32, float32 or float64.
 
     Notes:
-        Module `Scrambler_<dtype>`, task `descramble`, sockets `in` and `out`; replicable with
-        `per_frame=True`.
+        Module `Scrambler_<dtype>` (`Self_scrambler_<dtype>` with `self_sync`), task
+        `descramble`, sockets `in` and `out`; replicable with `per_frame=True`.
 
     Examples:
         >>> b = spu.array(np.array([1, 1, 0, 1, 0, 0, 1], dtype=np.int32))
         >>> y = r4.descramble(r4.scramble(b, [3, 2]), [3, 2])
         >>> print(y.numpy)
         [[1 1 0 1 0 0 1]]
+        >>> z = r4.scramble(b, [3, 2], "101", self_sync=True)
+        >>> print(r4.descramble(z, [3, 2], "000", self_sync=True).numpy)  # another seed: 3 bits differ
+        [[0 0 1 1 0 0 1]]
     """
-    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble")
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble", self_sync)

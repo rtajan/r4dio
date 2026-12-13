@@ -197,6 +197,80 @@ def test_not_replicable_when_going_on():
     assert r4.scramble(spu.array(np.zeros(8, dtype=np.int32)), [3, 1]).task.replicable
 
 
+# ---------------------------------------------------------------- self-synchronizing scrambler
+
+
+def _self_ref(taps, seed, bits, inverse):
+    """y[k] = x[k] ^ y[k - t]... (or x[k] = y[k] ^ y[k - t]...), the register holding the bits on the line."""
+    line = [int(c) for c in seed][::-1]  # ..., y[-2], y[-1]
+    out = []
+    for b in bits:
+        f = 0
+        for t in taps:
+            f ^= line[-t]
+        y = int(b) if inverse else int(b) ^ f
+        out.append(int(b) ^ f if inverse else y)
+        line.append(y)
+    return np.array(out)
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_self_sync_scramble(dtype):
+    bits = np.random.default_rng(4).integers(0, 2, 300).astype(dtype)
+    y = r4.scramble(spu.array(bits), [7, 4], "1101100", self_sync=True)
+    assert y.dtype.name == dtype and y.task.name == "scramble"
+    np.testing.assert_array_equal(y.numpy[0], _self_ref([7, 4], "1101100", bits, False))
+    z = r4.descramble(y, [7, 4], "1101100", self_sync=True)
+    assert z.task.name == "descramble"
+    np.testing.assert_array_equal(z.numpy[0], bits)
+
+
+def test_self_sync_needs_no_synchronization():
+    """Any seed: the m first bits only are wrong; an error on the line gives one more error per tap."""
+    bits = np.random.default_rng(5).integers(0, 2, 200).astype(np.int32)
+    y = r4.scramble(spu.array(bits), "1 + x^18 + x^23", self_sync=True).numpy[0].copy()
+    z = r4.descramble(spu.array(y), [23, 18], "0" * 23, self_sync=True).numpy[0]
+    np.testing.assert_array_equal(z[23:], bits[23:])
+    y[100] ^= 1
+    z = r4.descramble(spu.array(y), [23, 18], self_sync=True).numpy[0]
+    np.testing.assert_array_equal(np.flatnonzero(z[23:] != bits[23:]) + 23, [100, 118, 123])
+
+
+def test_self_sync_802_11b_preamble():
+    """The 128 ones of the SYNC field and the SFD 0xF3A0 of 802.11b, as they are sent (17.2.4)."""
+    sfd = np.unpackbits(np.array([0xA0, 0xF3], np.uint8), bitorder="little")
+    x = spu.array(np.r_[np.ones(128), sfd].astype(np.int32))
+    y = r4.scramble(x, [7, 4], "1101100", self_sync=True).numpy[0]
+    # the bits of the SYNC field, from the scrambler of the standard (1101100 from z^-1 to z^-7)
+    assert "".join(map(str, y[-64:])) == "1101011100100011100000001111000100001101001101100000100101001001"
+
+
+def test_self_sync_frames():
+    bits = np.random.default_rng(6).integers(0, 2, (4, 30)).astype(np.int32)
+    going_on = r4.scramble(spu.array(bits), [5, 3], self_sync=True, per_frame=False)
+    assert not going_on.task.replicable
+    np.testing.assert_array_equal(going_on.numpy.ravel(), _self_ref([5, 3], "11111", bits.ravel(), False))
+    per_frame = r4.scramble(spu.array(bits), [5, 3], self_sync=True)
+    assert per_frame.task.replicable
+    np.testing.assert_array_equal(per_frame.numpy, [_self_ref([5, 3], "11111", b, False) for b in bits])
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"polynomial": ([5, 2], [5, 4, 3, 2])}, "one register"),
+        ({"soft": True}, "hard bits"),
+        ({"skip": 3}, "skip"),
+        ({"seed": "101"}, "string of 5 bits"),
+        ({"polynomial": [0, 5]}, "at least 1"),
+    ],
+)
+def test_self_sync_invalid(kwargs, match):
+    args = {"polynomial": [5, 3]} | kwargs
+    with pytest.raises(ValueError, match=match):
+        r4.scramble(spu.array(np.zeros(10, dtype=np.int32)), self_sync=True, **args)
+
+
 # ---------------------------------------------------------------- the modules replaced
 
 

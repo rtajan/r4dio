@@ -1,4 +1,4 @@
-"""Binary sequences: a scrambler and its descrambler, an LFSR source and a Gold sequence."""
+"""Binary sequences: a scrambler and its descrambler, a self-synchronizing one, an LFSR source and a Gold sequence."""
 
 import numpy as np
 import streampu as spu
@@ -20,6 +20,17 @@ print(np.array_equal(decided, bits))  # True
 # --8<-- [end:scramble]
 
 assert abs(tx.numpy.mean() - 0.5) < 0.05 and np.array_equal(decided, bits)
+
+# --8<-- [start:self_sync]
+data = np.random.default_rng(0).integers(0, 2, 1000).astype(np.int32)
+line = r4.scramble(spu.array(data), [7, 4], "1101100", self_sync=True)  # x^7 + x^4 + 1, as in 802.11b
+y = line.numpy.copy()
+y[0, 500] ^= 1  # one error on the line
+rx = r4.descramble(spu.array(y), [7, 4], "0000000", self_sync=True)  # not the seed of the scrambler
+print(np.flatnonzero(rx.numpy[0, 7:] != data[7:]) + 7)  # [500 504 507]: the error, then once per tap
+# --8<-- [end:self_sync]
+
+assert list(np.flatnonzero(rx.numpy[0, 7:] != data[7:]) + 7) == [500, 504, 507]
 
 # --8<-- [start:sources]
 prbs = r4.lfsr(2**9 - 1, [9, 5])  # a PRBS9 (x^9 + x^5 + 1, period 511), as a test pattern

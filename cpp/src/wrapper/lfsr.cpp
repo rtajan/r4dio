@@ -34,6 +34,16 @@ r4dio::wrapper::wrap_lfsr(py::module_& m)
               .def_property_readonly("per_frame", &M::get_per_frame)
               .def_property_readonly("soft", &M::get_soft);
         }
+        {
+            using M = r4dio::Self_scrambler<D>;
+            py::class_<M, spu::module::Stateful, spu::tools::Interface_reset> c(
+              m, ("Self_scrambler_" + dname).c_str(), "Self-synchronizing (multiplicative) scrambler of hard bits.");
+            c.def(py::init<const size_t, const uint64_t, const size_t, const uint64_t, const bool, const bool>(), "n"_a,
+                  "taps"_a, "m"_a, "seed"_a, "per_frame"_a, "descramble"_a);
+            c.def_property_readonly("n", &M::get_n)
+              .def_property_readonly("per_frame", &M::get_per_frame)
+              .def_property_readonly("inverse", &M::get_descramble);
+        }
     };
     variants.template operator()<int8_t>("int8");
     variants.template operator()<int32_t>("int32");
