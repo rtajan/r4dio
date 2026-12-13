@@ -44,8 +44,8 @@ assert abs(a.task.module.carrier - 0.05) < 2e-3 and np.std(out[-n:] - 0.8 * s[-n
 # --8<-- [start:fsk]
 sps, dev = 8, 0.05  # 8 samples per bit, tones at +-0.05 cycles per sample
 bits = rng.integers(0, 2, 1024)
-f = np.repeat(np.where(bits, dev, -dev), sps) + 0.01  # with a carrier offset of 0.01
-fsk = np.exp(2j * np.pi * np.cumsum(f))
+tx = r4.fsk_mod(r4.array(2.0 * bits - 1), sps, dev)  # the tones -dev for a 0, +dev for a 1
+fsk = r4.shift(tx, 0.01).numpy.view(np.complex128)[0]  # with a carrier offset of 0.01
 fsk += 0.3 * (rng.standard_normal(fsk.size) + 1j * rng.standard_normal(fsk.size))
 soft = r4.fsk_demod(r4.array(fsk), sps, dev)  # one value per bit, near +-1
 errors = np.sum((soft.numpy.ravel() > 0) != bits)
@@ -74,28 +74,15 @@ print(int(np.sum((soft.numpy[0] > 0) != bits)), "errors")  # 0 errors
 assert np.all((soft.numpy[0] > 0) == bits)
 
 # --8<-- [start:gmsk]
-from math import erf
-
-
-def gmsk(bits, sps, bt):
-    """GMSK (h = 1/2): each bit turns the phase by +-pi/2 through a Gaussian frequency pulse."""
-    u = np.arange(-2 * sps, 2 * sps) / sps  # 4 bits of pulse, centred on its bit
-    a = 2 * np.pi * bt / np.sqrt(np.log(2))
-    g = np.array([erf(a * (v + 0.5) / np.sqrt(2)) - erf(a * (v - 0.5) / np.sqrt(2)) for v in u])
-    pulses = np.kron(2.0 * bits - 1, np.r_[np.zeros(sps // 2), 1, np.zeros(sps - sps // 2 - 1)])
-    f = np.convolve(pulses, g / g.sum() / 4)[2 * sps : 2 * sps + pulses.size]  # cycles per sample
-    return np.exp(2j * np.pi * np.cumsum(f))
-
-
 sps = 8
 bits = rng.integers(0, 2, 20_000)
-x = r4.array(gmsk(bits, sps, bt=0.3).astype(np.complex64))
+x = r4.fsk_mod(r4.array((2.0 * bits - 1).astype(np.float32)), sps, 1 / (4 * sps), bt=0.3)  # GMSK, h = 1/2
 y = r4.channel(x, snr=10.0 - 10 * np.log10(sps), nu=1e-3, phase=1.0, seed=1)  # Eb/N0 = 10 dB
 z = r4.fir(y, r4.design.lowpass(4 * sps + 1, 0.6 / sps))  # about the bit rate
-d1 = r4.diff_demod(z, sps, delay=1).numpy[0][2:]  # the filter delays by 2 bits
-d2 = r4.diff_demod(z, sps, delay=2).numpy[0][2:]
-b = bits[:-2]
+d1 = r4.diff_demod(z, sps, delay=1).numpy[0][4:]  # the two filters delay by 2 bits each
+d2 = r4.diff_demod(z, sps, delay=2).numpy[0][4:]
+b = bits[:-4]
 print(f"1 bit: {np.mean((d1 > 0) != b):.3f}, 2 bits: {np.mean((np.abs(d2[1:]) < np.pi / 2) != (b[1:] ^ b[:-1])):.3f}")
-# 1 bit: 0.038, 2 bits: 0.021  (bit error rates; the 2-bit decision gives b[k] xor b[k-1])
+# 1 bit: 0.038, 2 bits: 0.020  (bit error rates; the 2-bit decision gives b[k] xor b[k-1])
 # --8<-- [end:gmsk]
 assert np.mean((d1 > 0) != b) < 0.06 and np.mean((np.abs(d2[1:]) < np.pi / 2) != (b[1:] ^ b[:-1])) < 0.03

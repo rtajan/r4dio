@@ -6,8 +6,9 @@ The examples of this page assume `import numpy as np`, `import streampu as spu` 
 The bricks of a receiver after the radio: the corrections of its front end
 ([`dc_block`](../reference/frontend.md#r4dio.frontend.dc_block),
 [`iq_balance`](../reference/frontend.md#r4dio.frontend.iq_balance)), a gate on the power
-([`squelch`](../reference/frontend.md#r4dio.frontend.squelch)), the pulse-position modulation
-([`ppm_mod`](../reference/modem.md#r4dio.modem.ppm_mod)), and the demodulators of
+([`squelch`](../reference/frontend.md#r4dio.frontend.squelch)), the pulse-position and
+frequency-shift modulators ([`ppm_mod`](../reference/modem.md#r4dio.modem.ppm_mod),
+[`fsk_mod`](../reference/modem.md#r4dio.modem.fsk_mod)), and the demodulators of
 analog and frequency modulations ([`fm_demod`](../reference/demod.md#r4dio.demod.fm_demod),
 [`am_demod`](../reference/demod.md#r4dio.demod.am_demod),
 [`fsk_demod`](../reference/demod.md#r4dio.demod.fsk_demod),
@@ -50,9 +51,11 @@ broadcast receivers (`tau`, 50 µs in Europe, 75 µs in America). See the
 
 ## FSK
 
-`fsk_demod` averages the instantaneous frequency over each symbol: the tones
-$\pm \Delta f$ give $\pm 1$, the soft bits. It is non-coherent, so a carrier offset small
-before the deviation only shifts the values:
+[`fsk_mod`](../reference/modem.md#r4dio.modem.fsk_mod) gives each symbol $\pm 1$ the tone
+$\pm \Delta f$, with a phase that never jumps (CPFSK). `fsk_demod` averages the
+instantaneous frequency over each symbol: the tones $\pm \Delta f$ give $\pm 1$, the soft
+bits. It is non-coherent, so a carrier offset small before the deviation only shifts the
+values:
 
 ```python
 --8<-- "receiver.py:fsk"
@@ -69,6 +72,7 @@ continuous-phase modulations such as GMSK, where each bit turns the phase by abo
 $\pm\pi/2$: over one bit its sign is the bit; over two bits, the phase is about $\pm\pi$
 or 0, whether the two bits are equal or not, which is less sensitive to the interference
 between bits of a narrow Gaussian filter (here BT = 0.3) and directly undoes a NRZI coding.
+`fsk_mod` makes the GMSK: a deviation of a quarter of the bit rate ($h = 1/2$) and `bt`.
 Like `fsk_demod`, it needs neither the phase nor, if small, the frequency of the carrier.
 A low-pass filter at about the bit rate comes first:
 
