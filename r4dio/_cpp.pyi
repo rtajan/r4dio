@@ -6,7 +6,7 @@ import collections.abc
 import streampu._ext.interfaces
 import streampu._ext.sfl
 import typing
-__all__: list[str] = ['AGC_float32_iq', 'AGC_float32_real', 'AGC_float64_iq', 'AGC_float64_real', 'AM_demod_float32_iq', 'AM_demod_float64_iq', 'Abs2_float32_iq', 'Abs2_float32_real', 'Abs2_float64_iq', 'Abs2_float64_real', 'Abs_float32_iq', 'Abs_float32_real', 'Abs_float64_iq', 'Abs_float64_real', 'Add_const_float32_iq_iq', 'Add_const_float32_real_iq', 'Add_const_float32_real_real', 'Add_const_float64_iq_iq', 'Add_const_float64_real_iq', 'Add_const_float64_real_real', 'Add_float32_iq_iq', 'Add_float32_iq_real', 'Add_float32_real_iq', 'Add_float32_real_real', 'Add_float64_iq_iq', 'Add_float64_iq_real', 'Add_float64_real_iq', 'Add_float64_real_real', 'Angle_float32_iq', 'Angle_float32_real', 'Angle_float64_iq', 'Angle_float64_real', 'CIC_float32_iq', 'CIC_float32_real', 'CIC_float64_iq', 'CIC_float64_real', 'Channel_est_float32', 'Channel_est_float64', 'Channel_float32_iq', 'Channel_float32_real', 'Channel_float64_iq', 'Channel_float64_real', 'Chirp_float32', 'Chirp_float64', 'Conj_float32_iq', 'Conj_float32_real', 'Conj_float64_iq', 'Conj_float64_real', 'Convolve_float32_iq_iq', 'Convolve_float32_iq_real', 'Convolve_float32_real_iq', 'Convolve_float32_real_real', 'Convolve_float64_iq_iq', 'Convolve_float64_iq_real', 'Convolve_float64_real_iq', 'Convolve_float64_real_real', 'Costas_float32', 'Costas_float64', 'DC_block_float32_iq', 'DC_block_float32_real', 'DC_block_float64_iq', 'DC_block_float64_real', 'Delay_float32_iq', 'Delay_float32_real', 'Delay_float64_iq', 'Delay_float64_real', 'Detector_float32_iq', 'Detector_float32_real', 'Detector_float64_iq', 'Detector_float64_real', 'Diff_demod_float32_iq', 'Diff_demod_float64_iq', 'Div_float32_iq_iq', 'Div_float32_iq_real', 'Div_float32_real_iq', 'Div_float32_real_real', 'Div_float64_iq_iq', 'Div_float64_iq_real', 'Div_float64_real_iq', 'Div_float64_real_real', 'EVM_float32', 'EVM_float64', 'Equalizer_float32', 'Equalizer_float64', 'FFT_float32_iq', 'FFT_float32_real', 'FFT_float64_iq', 'FFT_float64_real', 'FIR_float32_iq', 'FIR_float32_real', 'FIR_float64_iq', 'FIR_float64_real', 'FM_demod_float32_iq', 'FM_demod_float64_iq', 'FSK_demod_float32_iq', 'FSK_demod_float64_iq', 'Farrow_cubic_float32_iq', 'Farrow_cubic_float32_real', 'Farrow_cubic_float64_iq', 'Farrow_cubic_float64_real', 'Farrow_float32_iq', 'Farrow_float32_real', 'Farrow_float64_iq', 'Farrow_float64_real', 'Freq_power_float32', 'Freq_power_float64', 'Gardner_float32', 'Gardner_float64', 'IQ_balance_float32_iq', 'IQ_balance_float64_iq', 'IRFFT_float32', 'IRFFT_float64', 'Imag_float32_iq', 'Imag_float32_real', 'Imag_float64_iq', 'Imag_float64_real', 'LFSR_source_float32', 'LFSR_source_float64', 'LFSR_source_int32', 'LFSR_source_int8', 'Mixer_float32_iq', 'Mixer_float32_real', 'Mixer_float64_iq', 'Mixer_float64_real', 'Mul_conj_float32_iq_iq', 'Mul_conj_float32_iq_real', 'Mul_conj_float32_real_iq', 'Mul_conj_float32_real_real', 'Mul_conj_float64_iq_iq', 'Mul_conj_float64_iq_real', 'Mul_conj_float64_real_iq', 'Mul_conj_float64_real_real', 'Mul_const_float32_iq_iq', 'Mul_const_float32_real_iq', 'Mul_const_float32_real_real', 'Mul_const_float64_iq_iq', 'Mul_const_float64_real_iq', 'Mul_const_float64_real_real', 'Mul_float32_iq_iq', 'Mul_float32_iq_real', 'Mul_float32_real_iq', 'Mul_float32_real_real', 'Mul_float64_iq_iq', 'Mul_float64_iq_real', 'Mul_float64_real_iq', 'Mul_float64_real_real', 'NCO_float32', 'NCO_float64', 'Noise_float32_iq', 'Noise_float32_real', 'Noise_float64_iq', 'Noise_float64_real', 'Normalize_float32_iq', 'Normalize_float32_real', 'Normalize_float64_iq', 'Normalize_float64_real', 'OFDM_demod_float32', 'OFDM_demod_float64', 'OFDM_mod_float32', 'OFDM_mod_float64', 'OFDM_sync_float32', 'OFDM_sync_float64', 'PPM_demod_float32_iq', 'PPM_demod_float32_real', 'PPM_demod_float64_iq', 'PPM_demod_float64_real', 'PPM_mod_float32_real', 'PPM_mod_float64_real', 'PSD_float32_iq', 'PSD_float32_real', 'PSD_float64_iq', 'PSD_float64_real', 'Padding_float32_iq', 'Padding_float32_real', 'Padding_float64_iq', 'Padding_float64_real', 'Pilots_float32', 'Pilots_float64', 'RFFT_float32', 'RFFT_float64', 'Radio_rx_float32', 'Radio_rx_float64', 'Radio_tx_float32', 'Radio_tx_float64', 'Real_float32_iq', 'Real_float32_real', 'Real_float64_iq', 'Real_float64_real', 'Resampler_float32_iq', 'Resampler_float32_real', 'Resampler_float64_iq', 'Resampler_float64_real', 'SNR_M2M4_float32', 'SNR_M2M4_float64', 'Sample_format', 'Scrambler_float32', 'Scrambler_float64', 'Scrambler_int32', 'Scrambler_int8', 'Select_float32_iq', 'Select_float32_real', 'Select_float64_iq', 'Select_float64_real', 'Sink_File_float32_iq', 'Sink_File_float32_real', 'Sink_File_float64_iq', 'Sink_File_float64_real', 'Source_File_float32_iq', 'Source_File_float32_real', 'Source_File_float64_iq', 'Source_File_float64_real', 'Squelch_float32_iq', 'Squelch_float32_real', 'Squelch_float64_iq', 'Squelch_float64_real', 'Stats_float32', 'Stats_float64', 'Sub_float32_iq_iq', 'Sub_float32_iq_real', 'Sub_float32_real_iq', 'Sub_float32_real_real', 'Sub_float64_iq_iq', 'Sub_float64_iq_real', 'Sub_float64_real_iq', 'Sub_float64_real_real', 'To_iq_float32_real_real', 'To_iq_float64_real_real', 'Variable_delay_float32_iq', 'Variable_delay_float32_real', 'Variable_delay_float64_iq', 'Variable_delay_float64_real', 'radio_drivers']
+__all__: list[str] = ['AGC_float32_iq', 'AGC_float32_real', 'AGC_float64_iq', 'AGC_float64_real', 'AM_demod_float32_iq', 'AM_demod_float64_iq', 'Abs2_float32_iq', 'Abs2_float32_real', 'Abs2_float64_iq', 'Abs2_float64_real', 'Abs_float32_iq', 'Abs_float32_real', 'Abs_float64_iq', 'Abs_float64_real', 'Add_const_float32_iq_iq', 'Add_const_float32_real_iq', 'Add_const_float32_real_real', 'Add_const_float64_iq_iq', 'Add_const_float64_real_iq', 'Add_const_float64_real_real', 'Add_float32_iq_iq', 'Add_float32_iq_real', 'Add_float32_real_iq', 'Add_float32_real_real', 'Add_float64_iq_iq', 'Add_float64_iq_real', 'Add_float64_real_iq', 'Add_float64_real_real', 'Angle_float32_iq', 'Angle_float32_real', 'Angle_float64_iq', 'Angle_float64_real', 'CIC_float32_iq', 'CIC_float32_real', 'CIC_float64_iq', 'CIC_float64_real', 'Channel_est_float32', 'Channel_est_float64', 'Channel_float32_iq', 'Channel_float32_real', 'Channel_float64_iq', 'Channel_float64_real', 'Chirp_float32', 'Chirp_float64', 'Conj_float32_iq', 'Conj_float32_real', 'Conj_float64_iq', 'Conj_float64_real', 'Convolve_float32_iq_iq', 'Convolve_float32_iq_real', 'Convolve_float32_real_iq', 'Convolve_float32_real_real', 'Convolve_float64_iq_iq', 'Convolve_float64_iq_real', 'Convolve_float64_real_iq', 'Convolve_float64_real_real', 'Costas_float32', 'Costas_float64', 'DC_block_float32_iq', 'DC_block_float32_real', 'DC_block_float64_iq', 'DC_block_float64_real', 'Delay_float32_iq', 'Delay_float32_real', 'Delay_float64_iq', 'Delay_float64_real', 'Detector_float32_iq', 'Detector_float32_real', 'Detector_float64_iq', 'Detector_float64_real', 'Diff_demod_float32_iq', 'Diff_demod_float64_iq', 'Div_float32_iq_iq', 'Div_float32_iq_real', 'Div_float32_real_iq', 'Div_float32_real_real', 'Div_float64_iq_iq', 'Div_float64_iq_real', 'Div_float64_real_iq', 'Div_float64_real_real', 'EVM_float32', 'EVM_float64', 'Equalizer_float32', 'Equalizer_float64', 'FFT_float32_iq', 'FFT_float32_real', 'FFT_float64_iq', 'FFT_float64_real', 'FIR_float32_iq', 'FIR_float32_real', 'FIR_float64_iq', 'FIR_float64_real', 'FM_demod_float32_iq', 'FM_demod_float64_iq', 'FSK_demod_float32_iq', 'FSK_demod_float64_iq', 'Farrow_cubic_float32_iq', 'Farrow_cubic_float32_real', 'Farrow_cubic_float64_iq', 'Farrow_cubic_float64_real', 'Farrow_float32_iq', 'Farrow_float32_real', 'Farrow_float64_iq', 'Farrow_float64_real', 'Freq_power_float32', 'Freq_power_float64', 'Gardner_float32', 'Gardner_float64', 'IQ_balance_float32_iq', 'IQ_balance_float64_iq', 'IRFFT_float32', 'IRFFT_float64', 'Imag_float32_iq', 'Imag_float32_real', 'Imag_float64_iq', 'Imag_float64_real', 'LFSR_source_float32', 'LFSR_source_float64', 'LFSR_source_int32', 'LFSR_source_int8', 'Mixer_float32_iq', 'Mixer_float32_real', 'Mixer_float64_iq', 'Mixer_float64_real', 'Mul_conj_float32_iq_iq', 'Mul_conj_float32_iq_real', 'Mul_conj_float32_real_iq', 'Mul_conj_float32_real_real', 'Mul_conj_float64_iq_iq', 'Mul_conj_float64_iq_real', 'Mul_conj_float64_real_iq', 'Mul_conj_float64_real_real', 'Mul_const_float32_iq_iq', 'Mul_const_float32_real_iq', 'Mul_const_float32_real_real', 'Mul_const_float64_iq_iq', 'Mul_const_float64_real_iq', 'Mul_const_float64_real_real', 'Mul_float32_iq_iq', 'Mul_float32_iq_real', 'Mul_float32_real_iq', 'Mul_float32_real_real', 'Mul_float64_iq_iq', 'Mul_float64_iq_real', 'Mul_float64_real_iq', 'Mul_float64_real_real', 'NCO_float32', 'NCO_float64', 'Noise_float32_iq', 'Noise_float32_real', 'Noise_float64_iq', 'Noise_float64_real', 'Normalize_float32_iq', 'Normalize_float32_real', 'Normalize_float64_iq', 'Normalize_float64_real', 'OFDM_demod_float32', 'OFDM_demod_float64', 'OFDM_mod_float32', 'OFDM_mod_float64', 'OFDM_sync_float32', 'OFDM_sync_float64', 'PPM_demod_float32_iq', 'PPM_demod_float32_real', 'PPM_demod_float64_iq', 'PPM_demod_float64_real', 'PPM_mod_float32_real', 'PPM_mod_float64_real', 'PSD_float32_iq', 'PSD_float32_real', 'PSD_float64_iq', 'PSD_float64_real', 'Padding_float32_iq', 'Padding_float32_real', 'Padding_float64_iq', 'Padding_float64_real', 'Pilots_float32', 'Pilots_float64', 'RFFT_float32', 'RFFT_float64', 'Radio_rx_float32', 'Radio_rx_float64', 'Radio_tx_float32', 'Radio_tx_float64', 'Real_float32_iq', 'Real_float32_real', 'Real_float64_iq', 'Real_float64_real', 'Resampler_float32_iq', 'Resampler_float32_real', 'Resampler_float64_iq', 'Resampler_float64_real', 'SNR_M2M4_float32', 'SNR_M2M4_float64', 'Sample_format', 'Scrambler_float32', 'Scrambler_float64', 'Scrambler_int32', 'Scrambler_int8', 'Select_float32_iq', 'Select_float32_real', 'Select_float64_iq', 'Select_float64_real', 'Self_scrambler_float32', 'Self_scrambler_float64', 'Self_scrambler_int32', 'Self_scrambler_int8', 'Sink_File_float32_iq', 'Sink_File_float32_real', 'Sink_File_float64_iq', 'Sink_File_float64_real', 'Source_File_float32_iq', 'Source_File_float32_real', 'Source_File_float64_iq', 'Source_File_float64_real', 'Squelch_float32_iq', 'Squelch_float32_real', 'Squelch_float64_iq', 'Squelch_float64_real', 'Stats_float32', 'Stats_float64', 'Sub_float32_iq_iq', 'Sub_float32_iq_real', 'Sub_float32_real_iq', 'Sub_float32_real_real', 'Sub_float64_iq_iq', 'Sub_float64_iq_real', 'Sub_float64_real_iq', 'Sub_float64_real_real', 'To_iq_float32_real_real', 'To_iq_float64_real_real', 'Variable_delay_float32_iq', 'Variable_delay_float32_real', 'Variable_delay_float64_iq', 'Variable_delay_float64_real', 'radio_drivers']
 class AGC_float32_iq(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
     """
     Automatic gain control, sample by sample.
@@ -5197,6 +5197,66 @@ class Select_float64_real(streampu._ext.sfl.Stateful):
         """
         Number of output samples per frame.
         """
+class Self_scrambler_float32(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
+    """
+    Self-synchronizing (multiplicative) scrambler of hard bits.
+    """
+    def __init__(self, n: typing.SupportsInt | typing.SupportsIndex, taps: typing.SupportsInt | typing.SupportsIndex, m: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, per_frame: bool, descramble: bool) -> None:
+        ...
+    @property
+    def inverse(self) -> bool:
+        ...
+    @property
+    def n(self) -> int:
+        ...
+    @property
+    def per_frame(self) -> bool:
+        ...
+class Self_scrambler_float64(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
+    """
+    Self-synchronizing (multiplicative) scrambler of hard bits.
+    """
+    def __init__(self, n: typing.SupportsInt | typing.SupportsIndex, taps: typing.SupportsInt | typing.SupportsIndex, m: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, per_frame: bool, descramble: bool) -> None:
+        ...
+    @property
+    def inverse(self) -> bool:
+        ...
+    @property
+    def n(self) -> int:
+        ...
+    @property
+    def per_frame(self) -> bool:
+        ...
+class Self_scrambler_int32(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
+    """
+    Self-synchronizing (multiplicative) scrambler of hard bits.
+    """
+    def __init__(self, n: typing.SupportsInt | typing.SupportsIndex, taps: typing.SupportsInt | typing.SupportsIndex, m: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, per_frame: bool, descramble: bool) -> None:
+        ...
+    @property
+    def inverse(self) -> bool:
+        ...
+    @property
+    def n(self) -> int:
+        ...
+    @property
+    def per_frame(self) -> bool:
+        ...
+class Self_scrambler_int8(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
+    """
+    Self-synchronizing (multiplicative) scrambler of hard bits.
+    """
+    def __init__(self, n: typing.SupportsInt | typing.SupportsIndex, taps: typing.SupportsInt | typing.SupportsIndex, m: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, per_frame: bool, descramble: bool) -> None:
+        ...
+    @property
+    def inverse(self) -> bool:
+        ...
+    @property
+    def n(self) -> int:
+        ...
+    @property
+    def per_frame(self) -> bool:
+        ...
 class Sink_File_float32_iq(streampu._ext.sfl.Stateful, streampu._ext.interfaces.Interface_reset):
     """
     Samples written to a raw binary file.

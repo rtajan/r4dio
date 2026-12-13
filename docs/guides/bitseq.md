@@ -8,8 +8,9 @@ polynomial and a seed. [`lfsr`](../reference/bitseq.md#r4dio.bitseq.lfsr) is a s
 these bits (a PRBS for a test, a known header), [`gold`](../reference/bitseq.md#r4dio.bitseq.gold)
 sums the sequences of two registers (scrambling and spreading codes), and
 [`scramble`](../reference/bitseq.md#r4dio.bitseq.scramble) and
-[`descramble`](../reference/bitseq.md#r4dio.bitseq.descramble) flip data with them. No
-standard is built in: its polynomials and seeds are arguments.
+[`descramble`](../reference/bitseq.md#r4dio.bitseq.descramble) flip data with them, or
+scramble them with a self-synchronizing register. No standard is built in: its polynomials and
+seeds are arguments.
 
 ## Polynomials and seeds
 
@@ -42,6 +43,19 @@ By default the sequence starts again at each frame (`per_frame=True`), as for a 
 aligned on the frames of a standard: the bits are then computed once, and the module is
 replicable (several threads of a sequence or of a pipeline stage). With `per_frame=False`,
 the sequence goes on from frame to frame, and `reset()` starts it again.
+
+## Self-synchronizing scrambler
+
+With `self_sync=True`, the register of the scrambler holds the bits it sends, not a sequence
+of its own: $y[k] = x[k] \oplus y[k - t_1] \oplus y[k - t_2] \oplus \dots$ The descrambler
+reads the same bits on the line, $x[k] = y[k] \oplus y[k - t_1] \oplus \dots$, so it needs no
+synchronization: whatever its seed, only its first $m$ bits are wrong. In exchange, an error
+on the line comes out once more for each tap. This is the scrambler of 802.11b, of 64b/66b
+($1 + x^{39} + x^{58}$) and of many modems. It processes hard bits:
+
+```python
+--8<-- "scrambling.py:self_sync"
+```
 
 ## Sources
 
