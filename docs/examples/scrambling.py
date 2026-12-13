@@ -1,4 +1,5 @@
-"""Binary sequences: a scrambler and its descrambler, a self-synchronizing one, an LFSR source and a Gold sequence."""
+"""Binary sequences: a scrambler and its descrambler, a self-synchronizing one, a Barker code, an LFSR
+source and a Gold sequence."""
 
 import numpy as np
 import streampu as spu
@@ -31,6 +32,16 @@ print(np.flatnonzero(rx.numpy[0, 7:] != data[7:]) + 7)  # [500 504 507]: the err
 # --8<-- [end:self_sync]
 
 assert list(np.flatnonzero(rx.numpy[0, 7:] != data[7:]) + 7) == [500, 504, 507]
+
+# --8<-- [start:barker]
+chips = r4.bitseq.barker(11).astype(np.float32)  # the code of 802.11b at 1 Mbit/s
+symbols = np.array([1, -1, -1, 1], dtype=np.float32)
+tx = r4.as_real(spu.array(np.kron(symbols, chips)))  # each symbol spread over 11 chips
+rx = r4.fir(tx, chips[::-1])  # the matched filter
+print(rx.numpy[0, 10::11])  # the peaks, one per symbol: [ 11. -11. -11.  11.]
+# --8<-- [end:barker]
+
+assert np.array_equal(rx.numpy[0, 10::11], 11 * symbols)
 
 # --8<-- [start:sources]
 prbs = r4.lfsr(2**9 - 1, [9, 5])  # a PRBS9 (x^9 + x^5 + 1, period 511), as a test pattern

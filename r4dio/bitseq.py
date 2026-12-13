@@ -1,5 +1,5 @@
 r"""Binary sequences of linear feedback shift registers (LFSR): m-sequences, Gold sequences, the
-additive scrambler that they drive, and the self-synchronizing scrambler.
+additive scrambler that they drive, and the self-synchronizing scrambler; and the Barker codes.
 
 A register is written as in the standards, with no standard built in:
 
@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 from typing import Optional, Sequence, Union
 
+import numpy as np
 import streampu as spu
 
 from . import _cpp
@@ -413,3 +414,51 @@ def descramble(
         [[0 0 1 1 0 0 1]]
     """
     return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble", self_sync, form)
+
+
+_BARKER = {
+    2: [1, -1],
+    3: [1, 1, -1],
+    4: [1, 1, -1, 1],
+    5: [1, 1, 1, -1, 1],
+    7: [1, 1, 1, -1, -1, 1, -1],
+    11: [1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1],
+    13: [1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1],
+}
+
+
+def barker(n: int) -> np.ndarray:
+    """The Barker code of length $n$: $\\pm 1$ chips whose aperiodic autocorrelation has
+    sidelobes of magnitude at most 1.
+
+    $$\\left|\\sum_{i=0}^{n-1-k} b[i]\\, b[i+k]\\right| \\leq 1, \\quad 0 < k < n$$
+
+    The codes exist for $n$ = 2, 3, 4, 5, 7, 11 and 13 (for 2 and 4, one of the two codes).
+    They spread the symbols of a direct-sequence spread spectrum link (802.11b at 1 and
+    2 Mbit/s, length 11) and compress radar pulses. To spread, repeat each symbol over the
+    chips; to despread, filter by the time-reversed code (the matched filter): with
+    $L$ samples per chip, `r4.fir(x, np.repeat(barker(n)[::-1], L))` peaks once per symbol.
+
+    Args:
+        n: the length of the code: 2, 3, 4, 5, 7, 11 or 13.
+
+    Returns:
+        A numpy array of $n$ values $\\pm 1$ (`int8`).
+
+    Raises:
+        ValueError: no Barker code of this length.
+
+    Notes:
+        A plain array, not a task: give it to [`fir`][r4dio.fir] to despread, or repeat it
+        with numpy to spread.
+
+    Examples:
+        >>> b = r4.bitseq.barker(11)  # the code of 802.11b
+        >>> print(b)
+        [ 1 -1  1  1 -1  1  1  1 -1 -1 -1]
+        >>> print(np.correlate(b, b, "full")[10:])  # n at 0, then sidelobes of 0 or -1
+        [11  0 -1  0 -1  0 -1  0 -1  0 -1]
+    """
+    if n not in _BARKER:
+        raise ValueError(f"the Barker codes have a length of 2, 3, 4, 5, 7, 11 or 13, got {n}.")
+    return np.array(_BARKER[n], dtype=np.int8)

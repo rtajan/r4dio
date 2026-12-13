@@ -430,3 +430,27 @@ def test_polynomials_as_strings_for_gold_and_scramble():
 def test_invalid_polynomial_string(text, match):
     with pytest.raises(ValueError, match=match):
         r4.lfsr(10, text)
+
+
+# ---------------------------------------------------------------- Barker codes
+
+
+@pytest.mark.parametrize("n", [2, 3, 4, 5, 7, 11, 13])
+def test_barker_sidelobes(n):
+    b = r4.bitseq.barker(n).astype(int)
+    assert b.dtype.kind == "i" and set(b) <= {-1, 1} and len(b) == n
+    c = np.correlate(b, b, "full")
+    assert c[n - 1] == n and np.abs(np.delete(c, n - 1)).max() <= 1
+
+
+def test_barker_despreading():
+    chips = r4.bitseq.barker(13).astype(np.float32)
+    symbols = np.array([1, -1, 1, 1, -1], dtype=np.float32)
+    rx = r4.fir(r4.as_real(spu.array(np.kron(symbols, chips))), chips[::-1])
+    np.testing.assert_array_equal(rx.numpy[0, 12::13], 13 * symbols)
+
+
+@pytest.mark.parametrize("n", [0, 6, 14])
+def test_barker_invalid(n):
+    with pytest.raises(ValueError, match="2, 3, 4, 5, 7, 11 or 13"):
+        r4.bitseq.barker(n)

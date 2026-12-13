@@ -66,6 +66,17 @@ on the line comes out once more for each tap. This is the scrambler of 802.11b, 
 --8<-- "scrambling.py:self_sync"
 ```
 
+## Barker codes
+
+[`barker`](../reference/bitseq.md#r4dio.bitseq.barker) gives the Barker code of a length
+(2, 3, 4, 5, 7, 11 or 13): $\pm 1$ chips whose autocorrelation has sidelobes of 1 at most.
+Each symbol is spread over the chips; the matched filter, the code time-reversed, peaks once per
+symbol with the sign of the symbol:
+
+```python
+--8<-- "scrambling.py:barker"
+```
+
 ## Sources
 
 A PRBS, and the pseudo-random sequence of 5G NR: a Gold sequence of two registers of 31 cells.
