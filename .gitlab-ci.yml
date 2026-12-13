@@ -112,6 +112,20 @@ tests:
     # r4dio/ has no compiled _cpp; the tests import the installed wheel
     - pytest tests -q -rs -p no:cacheprovider
 
+# The stubs r4dio/_cpp.pyi have to be those of the bindings (scripts/generate_stubs.sh)
+stubs:
+  extends: .runner
+  stage: test
+  needs: [build]
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends $APT_RUN > /dev/null
+    - pip install -q dist/streampu-*.whl
+    - pip install -q --no-deps dist/r4dio-*.whl
+    - pip install -q pybind11-stubgen==2.5.5   # the version of pyStreamPU
+  script:
+    - scripts/generate_stubs.sh
+    - git diff --exit-code --stat -- r4dio/_cpp.pyi || (echo "The stubs are outdated, run scripts/generate_stubs.sh"; git diff -- r4dio/_cpp.pyi | head -n 80; exit 1)
+
 pages:
   extends: .runner
   stage: deploy

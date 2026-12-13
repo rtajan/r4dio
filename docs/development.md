@@ -11,7 +11,9 @@ A module is finished only when all of the following are done. The tests check mo
 2. **Replicability.** A module without memory calls `make_replicable()` at the end of its
    constructor. A module whose output depends on previous frames does not.
 3. **Binding** in `cpp/src/wrapper/<family>.cpp`, for `float32` and `float64`, real and IQ
-   when both make sense.
+   when both make sense. Then regenerate the stubs of the extension,
+   `scripts/generate_stubs.sh` (with `pip install pybind11-stubgen==2.5.5`), and commit
+   `r4dio/_cpp.pyi`: the CI checks that they are up to date.
 4. **Function** in `r4dio/<family>.py`, exported in `r4dio/__init__.py`, with a complete
    Google-style docstring: formula, arguments with their units and real/IQ mode, return
    value, errors, `Notes` (module, task, sockets, replicable or not) and `Examples`
