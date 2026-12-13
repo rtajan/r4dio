@@ -90,6 +90,13 @@ def test_every_example_is_shown():
 
 
 @pytest.mark.skipif(importlib.util.find_spec("mkdocs") is None, reason="MkDocs not installed (extra 'docs')")
+def test_readme_example_is_the_tested_one():
+    """The example of the README is docs/examples/showcase.py, which runs in the tests."""
+    snippet = (DOCS / "examples" / "showcase.py").read_text().split("# --8<-- [start:showcase]\n")[1]
+    snippet = snippet.split("# --8<-- [end:showcase]")[0].rstrip()
+    assert f"```python\n{snippet}\n```" in (ROOT / "README.md").read_text(), "copy showcase.py into README.md"
+
+
 def test_site_builds_strict(tmp_path):
     """The site builds without warning: links, snippets and references all resolve."""
     res = subprocess.run(
