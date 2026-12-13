@@ -40,7 +40,9 @@ def fir(x: spu.Socket, h: Sequence[float], iq: Optional[bool] = None) -> spu.Soc
 
     Notes:
         Module `FIR_<dtype>_<iq|real>`, task `filter`, sockets `in` and `out`. Not
-        replicable (memory); `y.task.module.reset()` clears the memory.
+        replicable (memory); `y.task.module.reset()` clears the memory. When all the
+        coefficients are equal (a moving sum or average), it sums the window by doubling:
+        about $\log_2 L$ passes on the data instead of $L$.
 
     Examples:
         Mean of two consecutive IQ samples:
