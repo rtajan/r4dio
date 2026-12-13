@@ -403,8 +403,8 @@ class Pilots
 /*!
  * \class Costas
  * Decision-directed phase loop for an M-PSK signal of points e^{j (offset + 2 pi k / M)}
- * (M = 2: Costas loop), sample by sample: y = x e^{-j theta}, e = arg(y^M e^{-j M offset}) / M, theta <- theta + Kp e + omega, omega <- omega + Ki e.
- * Follows a residual frequency omega / (2 pi). The phase is known modulo 2 pi / M. Task
+ * (M = 2: Costas loop; M = 1: the PLL of a carrier or of a tone), sample by sample: y = x e^{-j theta}, e = arg(y^M e^{-j M offset}) / M, theta <- theta + Kp e + omega, omega <- omega + Ki e.
+ * Follows a residual frequency omega / (2 pi), from nu0. The phase is known modulo 2 pi / M. Task
  * `track`, sockets `in` and `out`. Not replicable (loop state).
  */
 template<typename R>
@@ -414,18 +414,22 @@ class Costas
 {
   protected:
     const size_t M;
-    const double bandwidth, damping, offset;
+    const double bandwidth, damping, offset, nu0;
     std::complex<double> derot; // e^{-j M offset}
     double kp, ki, theta = 0, omega = 0;
 
   public:
-    Costas(const size_t n, const size_t M, const double bandwidth, const double damping, const double offset)
+    //! `nu0`: initial frequency of the loop, in cycles per sample (a tone at a known frequency).
+    Costas(const size_t n, const size_t M, const double bandwidth, const double damping, const double offset,
+           const double nu0 = 0)
       : Block<R, true, true>("Costas", "track", n, n)
       , M(M)
       , bandwidth(bandwidth)
       , damping(damping)
       , offset(offset)
+      , nu0(nu0)
       , derot(std::polar(1.0, -double(M) * offset))
+      , omega(2 * std::numbers::pi * nu0)
     {
         if (M == 0 || !(bandwidth > 0 && bandwidth < 1) || !(damping > 0))
             throw spu::tools::invalid_argument(__FILE__, __LINE__, __func__,
@@ -448,7 +452,12 @@ class Costas
     double get_offset() const { return this->offset; }
     double get_phase() const { return this->theta; }
     double get_nu() const { return this->omega / (2 * std::numbers::pi); }
-    void reset() override { this->theta = this->omega = 0; }
+    double get_nu0() const { return this->nu0; }
+    void reset() override
+    {
+        this->theta = 0;
+        this->omega = 2 * std::numbers::pi * this->nu0;
+    }
 
   protected:
     void _process(const R* in, R* out, const size_t) override

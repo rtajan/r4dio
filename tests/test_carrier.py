@@ -219,3 +219,42 @@ def test_carrier_modules_are_not_replicable(no_auto_exec, name):
     y = {"coarse_freq": lambda: r4.coarse_freq(x, 4), "pilot_sync": lambda: r4.pilot_sync(x, [1, 1, 1], [0]),
          "costas": lambda: r4.costas(x, 4)}[name]()
     assert not y.task.replicable
+
+
+# ------------------------------------------------------------------ PLL: costas with M = 1 (lot C)
+
+
+@pytest.mark.parametrize("nu", [0.05, 0.1013, -0.2])
+def test_pll_locks_on_a_tone_in_noise(nu):
+    rng = np.random.default_rng(int(abs(nu) * 1e4))
+    n = 40_000
+    tone = np.exp(2j * np.pi * nu * np.arange(n) + 2.0j)
+    x = tone + 0.3 * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
+    y = r4.costas(r4.array(x), 1, nu0=round(nu, 1) if abs(nu) > 0.1 else nu - 0.002, bandwidth=0.02)
+    m = y.task.module
+    assert abs(m.nu - nu) < 1e-3  # the instantaneous frequency of the loop, with the jitter of the noise
+    out = y.numpy.view(np.complex128)[0][-5000:]
+    phase_error = np.angle(np.mean(out * np.conj(x[-5000:] * np.exp(-1j * np.angle(tone[-5000:])))))
+    assert abs(np.angle(np.mean(out))) < 0.05  # the tone comes out at the phase 0
+    assert abs(phase_error) < 0.05
+
+
+def test_pll_nu0_and_reset():
+    x = r4.array(np.exp(2j * np.pi * 0.01 * np.arange(1000)))
+    y = r4.costas(x, 1, nu0=0.01)
+    m = y.task.module
+    assert m.nu0 == 0.01
+    np.testing.assert_allclose(y.numpy.view(np.complex128)[0], 1, atol=1e-9)  # locked from the start
+    m.reset()
+    assert abs(m.nu - 0.01) < 1e-15 and m.phase == 0
+    with pytest.raises(ValueError, match="nu0"):
+        r4.costas(x, 1, nu0=0.5)
+
+
+def test_costas_without_nu0_is_unchanged():
+    rng = np.random.default_rng(3)
+    sym = np.exp(1j * (np.pi / 4 + np.pi / 2 * rng.integers(0, 4, 3000)))
+    x = r4.array((sym * np.exp(2j * np.pi * 1e-4 * np.arange(3000) + 0.4j)).astype(np.complex64))
+    a = r4.costas(x, 4, offset=np.pi / 4).numpy
+    b = r4.costas(x, 4, offset=np.pi / 4, nu0=0.0).numpy
+    np.testing.assert_array_equal(a, b)
