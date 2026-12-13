@@ -57,6 +57,18 @@ def test_fir(dtype, iq, L):
 
 @pytest.mark.parametrize("dtype", DTYPES, ids=["float32", "float64"])
 @pytest.mark.parametrize("iq", [False, True], ids=["real", "iq"])
+@pytest.mark.parametrize("L", [2, 3, 7, 22, 40, 64], ids=lambda L: f"L{L}")
+def test_fir_equal_taps(dtype, iq, L):
+    """Equal coefficients (a moving sum or average) take another kernel: the same output."""
+    s = _signal(2 * F * N, iq, dtype)
+    h = [0.37] * L
+    out = _run_twice(lambda x: r4.fir(x, h, iq=iq), s, iq)
+    ref = np.convolve(s.astype(np.complex128 if iq else np.float64), h)[: len(s)]
+    np.testing.assert_allclose(out, _reals(ref, iq), **_tol(dtype))
+
+
+@pytest.mark.parametrize("dtype", DTYPES, ids=["float32", "float64"])
+@pytest.mark.parametrize("iq", [False, True], ids=["real", "iq"])
 @pytest.mark.parametrize("d", [0, 3, 37], ids=["d0", "d3", "d37-longer-than-a-frame"])
 def test_delay(dtype, iq, d):
     s = _signal(2 * F * N, iq, dtype)
