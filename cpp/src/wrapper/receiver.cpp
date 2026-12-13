@@ -1,6 +1,7 @@
 #include "common.hpp"
 #include "r4dio/Module/Correction/Correction.hpp"
 #include "r4dio/Module/Demod/Demod.hpp"
+#include "r4dio/Module/Modem/FSK.hpp"
 #include "r4dio/Module/Modem/PPM.hpp"
 #include "r4dio/Module/Multirate/CIC.hpp"
 #include "r4dio/Module/Source/Test_sources.hpp"
@@ -67,6 +68,17 @@ r4dio::wrapper::wrap_receiver(py::module_& m)
         c.def(py::init<const size_t, const size_t>(), "n"_a, "sps"_a);
         c.def_property_readonly("sps", &M::get_sps);
         def_block_properties<M>(c);
+        {
+            using F = r4dio::FSK_mod<R>;
+            py::class_<F, spu::module::Stateful, spu::tools::Interface_reset> f(
+              m, class_name<R, false>("FSK_mod").c_str(), "Continuous-phase FSK modulator.");
+            f.def(py::init<const size_t, const size_t, const R, const std::vector<R>&>(), "n"_a, "sps"_a, "deviation"_a,
+                  "g"_a);
+            f.def_property_readonly("sps", &F::get_sps)
+              .def_property_readonly("deviation", &F::get_deviation)
+              .def_property_readonly("g", &F::get_g);
+            def_block_properties<F>(f);
+        }
     };
     auto sources = [&m]<typename R>()
     {

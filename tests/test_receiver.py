@@ -371,3 +371,66 @@ def test_sources_errors():
         r4.chirp(8, 0, 0.1, period=0)
     with pytest.raises(TypeError):
         r4.noise(8, dtype="int32")
+
+
+# ---------------------------------------------------------------- FSK modulator
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_fsk_mod_tones_and_continuous_phase(dtype):
+    """Each symbol holds its tone a dev, and the phase goes on from frame to frame."""
+    sps, dev = 6, 0.04
+    a = np.random.default_rng(7).choice([-3.0, -1.0, 1.0, 3.0], 3 * 50).astype(dtype)
+    y = r4.fsk_mod(r4.array(a.reshape(3, 50)), sps, dev)
+    assert y.numpy.dtype == dtype and y.numpy.shape == (3, 2 * 50 * sps)
+    z = y.numpy.ravel().astype(np.float64).view(np.complex128)
+    ref = np.exp(2j * np.pi * np.cumsum(np.repeat(a.astype(np.float64), sps) * dev))
+    np.testing.assert_allclose(z, ref, atol=1e-5 if dtype == np.float32 else 1e-10)
+
+
+def test_fsk_mod_hz_and_round_trip():
+    s = 2.0 * np.random.default_rng(8).integers(0, 2, 400) - 1
+    y = r4.fsk_mod(r4.array(s), 8, 50e3, fs=1e6)
+    d = r4.fsk_demod(y, 8, 50e3, fs=1e6).numpy[0]
+    np.testing.assert_allclose(d, s, atol=1e-6)
+
+
+@pytest.mark.parametrize("bt", [0.3, 0.5])
+def test_gfsk(bt):
+    """Gaussian filter: delayed by span sps / 2 samples, the same mean frequency per bit, a narrower spectrum."""
+    sps, span = 8, 4
+    s = 2.0 * np.random.default_rng(9).integers(0, 2, 4000) - 1
+    g = r4.fsk_mod(r4.array(s), sps, 1 / (4 * sps), bt=bt, span=span).numpy[0].view(np.complex128)
+    d = r4.fsk_demod(r4.array(g), sps, 1 / (4 * sps)).numpy[0][span // 2 :]  # delayed by span / 2 symbols
+    assert np.all(np.sign(d) == s[: len(d)])  # no error without noise, the interference of the filter aside
+    np.testing.assert_allclose(np.sum(d), np.sum(s[: len(d)]), atol=2)  # the same phase in all
+    c = r4.fsk_mod(r4.array(s), sps, 1 / (4 * sps)).numpy[0].view(np.complex128)
+    out_of_band = [np.sum(np.abs(np.fft.fft(v))[len(v) // 8 : -len(v) // 8] ** 2) / np.sum(np.abs(v) ** 2) for v in (g, c)]
+    assert out_of_band[0] < out_of_band[1] / 10
+
+
+def test_fsk_mod_reset():
+    x = r4.array(np.array([1.0, -1.0, 1.0]))
+    y = r4.fsk_mod(x, 4, 0.1, bt=0.5, span=2)
+    first = y.numpy.copy()
+    y.task.exec()
+    assert not np.allclose(y.numpy, first)
+    y.task.module.reset()
+    y.task.exec()
+    np.testing.assert_allclose(y.numpy, first)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [({"sps": 0}, "'sps'"), ({"sps": 2.5}, "'sps'"), ({"deviation": 0}, "'deviation'"), ({"bt": -1}, "'bt'"),
+     ({"span": 0}, "'span'"), ({"fs": 0}, "'fs'")],
+)
+def test_fsk_mod_invalid(kwargs, match):
+    args = {"sps": 4, "deviation": 0.1} | kwargs
+    with pytest.raises(ValueError, match=match):
+        r4.fsk_mod(r4.array(np.ones(8)), **args)
+
+
+def test_fsk_mod_of_iq_symbols():
+    with pytest.raises(ValueError):
+        r4.fsk_mod(r4.array(np.ones(8, dtype=np.complex64)), 4, 0.1)

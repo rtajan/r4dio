@@ -34,7 +34,7 @@ frame after frame, as it would behind a radio:
 | Fourier transforms | `fft`, `ifft`, `rfft`, `irfft`, `psd` | [Fourier transforms](guides/spectral.md) |
 | Radio front end | `resample`, `decimate`, `interpolate`, `cic_decimate`, `cic_interpolate`, `nco`, `shift`, `normalize`, `agc` | [Radio front end](guides/radio.md) |
 | Synchronization | `detect`, `gardner`, `coarse_freq`, `pilot_sync`, `costas` | [Synchronization](guides/sync.md) |
-| Demodulation and front end | `fm_demod`, `am_demod`, `fsk_demod`, `diff_demod`, `ppm_mod`, `ppm_demod`, `dc_block`, `iq_balance`, `squelch` | [Demodulation](guides/receiver.md) |
+| Demodulation and front end | `fm_demod`, `am_demod`, `fsk_demod`, `diff_demod`, `fsk_mod`, `ppm_mod`, `ppm_demod`, `dc_block`, `iq_balance`, `squelch` | [Demodulation](guides/receiver.md) |
 | Binary sequences | `lfsr`, `gold`, `scramble`, `descramble` (additive or self-synchronizing), `bitseq.barker` | [Binary sequences](guides/bitseq.md) |
 | OFDM | `ofdm_mod`, `ofdm_demod`, `ofdm_sync`, `r4.ofdm` | [OFDM](guides/ofdm.md) |
 | Channels and measures | `channel`, `snr_m2m4`, `evm`, `noise`, `chirp` | [Channels](guides/channels.md) |

@@ -1,4 +1,4 @@
-# Pulse-position modulation
+# PPM and FSK modulators
 
 ::: r4dio.modem
     options:
@@ -8,3 +8,5 @@
 ::: r4dio.modem.ppm_mod
 
 ::: r4dio.modem.ppm_demod
+
+::: r4dio.modem.fsk_mod

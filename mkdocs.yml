@@ -31,7 +31,7 @@ nav:
       - Gain: reference/gain.md
       - Front-end corrections: reference/frontend.md
       - Demodulators: reference/demod.md
-      - Pulse-position modulation: reference/modem.md
+      - PPM and FSK modulators: reference/modem.md
       - Binary sequences: reference/bitseq.md
       - Synchronization: reference/sync.md
       - OFDM: reference/ofdm.md
