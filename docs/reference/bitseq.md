@@ -12,3 +12,5 @@
 ::: r4dio.bitseq.scramble
 
 ::: r4dio.bitseq.descramble
+
+::: r4dio.bitseq.barker
