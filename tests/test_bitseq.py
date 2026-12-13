@@ -139,6 +139,47 @@ def test_invalid_arguments():
         r4.scramble(spu.array(np.zeros(4, dtype=np.uint64)), [3, 1])
 
 
+def _galois_ref(taps, seed, n):
+    """Galois register: c[m-1] is output, goes back to c[0] and into each c[t] of a tap t < m."""
+    m = max(taps)
+    c = [int(b) for b in seed] if seed else [1] * m
+    out = []
+    for _ in range(n):
+        o = c[m - 1]
+        out.append(o)
+        c = [o] + [c[i - 1] ^ (o if i in taps else 0) for i in range(1, m)]
+    return np.array(out)
+
+
+@pytest.mark.parametrize(("taps", "seed"), [([7, 4], "1100101"), ([3, 1], None), ([15, 14, 3], "100101010000001"),
+                                            ([31, 28], "0" * 30 + "1"), ([63, 62], "1" + "0" * 62)])
+def test_lfsr_galois(taps, seed):
+    np.testing.assert_array_equal(r4.lfsr(500, taps, seed, form="galois").numpy[0], _galois_ref(taps, seed, 500))
+
+
+def test_galois_is_the_reciprocal_fibonacci():
+    """The same m-sequence, shifted: x^7 + x^4 + 1 drawn as a Galois register, x^7 + x^3 + 1 as a Fibonacci one."""
+    g = r4.lfsr(254, [7, 4], "1000000", form="galois").numpy[0]
+    f = r4.lfsr(127, [7, 3]).numpy[0]
+    assert any(np.array_equal(g[k : k + 127], f) for k in range(127))
+
+
+def test_ble_whitening_is_a_galois_register():
+    """Bluetooth Low Energy (Vol 6, Part B, 3.2): cell 0 at 1, cells 1 to 6 the channel index, MSB first."""
+    for ch in (0, 17, 37, 39):
+        w = r4.lfsr(127, [7, 4], "1" + f"{ch:06b}", form="galois").numpy[0]
+        np.testing.assert_array_equal(w, _galois_ref([7, 4], "1" + f"{ch:06b}", 127))
+    x = spu.array(np.zeros(64, dtype=np.int32))
+    np.testing.assert_array_equal(r4.scramble(x, [7, 4], "1100101", form="galois").numpy[0], _galois_ref([7, 4], "1100101", 64))
+    g = r4.gold(40, ([5, 2], [5, 4, 3, 2]), ("00001", "10011"), form="galois").numpy[0]
+    np.testing.assert_array_equal(g, _galois_ref([5, 2], "00001", 40) ^ _galois_ref([5, 4, 3, 2], "10011", 40))
+
+
+def test_invalid_form():
+    with pytest.raises(ValueError, match="'fibonacci' or 'galois'"):
+        r4.lfsr(10, [3, 2], form="other")
+
+
 # ---------------------------------------------------------------- scrambler
 
 

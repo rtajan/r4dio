@@ -15,7 +15,16 @@ it in:
 $$b = r_{t_1} \oplus r_{t_2} \oplus \dots, \qquad (r_1, r_2, \dots, r_m) \leftarrow (b, r_1, \dots, r_{m-1})$$
 
 that is, $s[k] = s[k - t_1] \oplus s[k - t_2] \oplus \dots$: the cell $r_i$ holds the bit
-output $i$ steps before.
+output $i$ steps before (a Fibonacci register).
+
+Some standards draw the other form, a Galois register (`form="galois"`): cells
+$c_0, \dots, c_{m-1}$, the last one is output and goes back to $c_0$, and through an exclusive
+or into each cell $c_t$ of a tap $t < m$:
+
+$$o = c_{m-1}, \qquad c_t \leftarrow c_{t-1} \oplus o \ (\text{taps}), \qquad c_i \leftarrow c_{i-1} \ (\text{others}), \qquad c_0 \leftarrow o$$
+
+Its seed is then $c_0 \dots c_{m-1}$. Both forms give the same sequences, with the reciprocal
+polynomial: R4DIO converts the register, the kernel is the same.
 """
 
 from __future__ import annotations
@@ -51,10 +60,15 @@ def _parse(text: str) -> list[int]:
     return [e for e in exps if e]
 
 
-def _register(taps: Union[Taps, str], seed: Optional[str]) -> tuple[int, int]:
+_FORMS = ("fibonacci", "galois")
+
+
+def _register(taps: Union[Taps, str], seed: Optional[str], form: str = "fibonacci") -> tuple[int, int]:
     """Polynomial and seed of the C++ kernel (recurrence s[k + m] = sum g_i s[k + i], seed =
-    its first m bits) of a register given by its taps (or its polynomial as a string) and its
-    initial content."""
+    its first m bits) of a register given by its taps (or its polynomial as a string), its
+    initial content and its form."""
+    if form not in _FORMS:
+        raise ValueError(f"the form of a register is 'fibonacci' or 'galois', got {form!r}.")
     if isinstance(taps, str):
         taps = _parse(taps)
     if not isinstance(taps, (list, tuple)) or not all(isinstance(t, int) and not isinstance(t, bool) for t in taps):
@@ -76,6 +90,15 @@ def _register(taps: Union[Taps, str], seed: Optional[str]) -> tuple[int, int]:
         r = [int(c) for c in seed]
     if not any(r):
         raise ValueError("the seed has to hold at least one 1: a register of zeros outputs only zeros.")
+    if form == "galois":
+        # its m first bits, then the Fibonacci register of the reciprocal polynomial that goes on with them
+        c, first = list(r), []
+        for _ in range(m):
+            o = c[m - 1]
+            first.append(o)
+            c = [o] + [c[i - 1] ^ (o if i in taps else 0) for i in range(1, m)]
+        recip = [m] + [m - t for t in taps if t != m]
+        return (1 << m) | sum(1 << (m - t) for t in recip), sum(b << i for i, b in enumerate(first))
     s = r[::-1]  # the bits output before: s[-m] ... s[-1]
     for _ in range(m):
         s.append(sum(s[-t] for t in taps) % 2)
@@ -83,7 +106,7 @@ def _register(taps: Union[Taps, str], seed: Optional[str]) -> tuple[int, int]:
     return poly, sum(b << i for i, b in enumerate(s[m:]))
 
 
-def _spec(polynomial, seed) -> tuple[list[int], list[int]]:
+def _spec(polynomial, seed, form: str = "fibonacci") -> tuple[list[int], list[int]]:
     """Kernel polynomials and seeds of one register (taps, seed) or of two (a pair of each)."""
     if isinstance(polynomial, (list, tuple)) and polynomial and all(isinstance(p, (list, tuple, str)) for p in polynomial):
         regs = list(polynomial)
@@ -92,7 +115,7 @@ def _spec(polynomial, seed) -> tuple[list[int], list[int]]:
             raise ValueError(f"give one seed per register: {len(regs)} polynomials, seeds {seed!r}.")
     else:
         regs, seeds = [polynomial], [seed]
-    pairs = [_register(t, s) for t, s in zip(regs, seeds)]
+    pairs = [_register(t, s, form) for t, s in zip(regs, seeds)]
     return [p for p, _ in pairs], [s for _, s in pairs]
 
 
@@ -115,6 +138,7 @@ def lfsr(
     per_frame: bool = False,
     dtype: str = "int32",
     n_frames: int = 1,
+    form: str = "fibonacci",
 ) -> spu.Socket:
     """Source of the bits of a linear feedback shift register (PRBS, m-sequence).
 
@@ -135,6 +159,8 @@ def lfsr(
             frame), `False` to go on from frame to frame.
         dtype: `"int8"`, `"int32"`, `"float32"` or `"float64"`; the bits are 0 or 1.
         n_frames: number of frames per execution.
+        form: `"fibonacci"` (the register above) or `"galois"`: the register drawn the other
+            way (see the [module](../reference/bitseq.md)), its seed from $c_0$ to $c_{m-1}$.
 
     Returns:
         The output socket of the task `generate`, `n` bits per frame.
@@ -142,7 +168,7 @@ def lfsr(
     Raises:
         ValueError: `n` or `n_frames` not positive, negative `skip`, taps not distinct, below
             1 or above 63, a string polynomial unreadable or without its constant term 1, seed
-            not a string of $m$ bits or all zeros.
+            not a string of $m$ bits or all zeros, unknown form.
         TypeError: unknown dtype.
 
     Notes:
@@ -156,8 +182,10 @@ def lfsr(
         [[0 0 1 0 1 1 1 0 0 1]]
         >>> print(r4.lfsr(10, "x^3 + x^2 + 1").numpy)  # the same register
         [[0 0 1 0 1 1 1 0 0 1]]
+        >>> print(r4.lfsr(10, [3, 1], "111", form="galois").numpy)  # x^3 + x + 1, a Galois register
+        [[1 1 0 0 1 0 1 1 1 0]]
     """
-    polys, seeds = _spec(polynomial, seed)
+    polys, seeds = _spec(polynomial, seed, form)
     return _source(n, polys, seeds, skip, per_frame, dtype, n_frames)
 
 
@@ -169,6 +197,7 @@ def gold(
     per_frame: bool = False,
     dtype: str = "int32",
     n_frames: int = 1,
+    form: str = "fibonacci",
 ) -> spu.Socket:
     """Source of the bits of a Gold sequence: the sum of the sequences of two registers.
 
@@ -187,6 +216,7 @@ def gold(
         per_frame: `True` to start the sequence again at each frame, `False` to go on.
         dtype: `"int8"`, `"int32"`, `"float32"` or `"float64"`; the bits are 0 or 1.
         n_frames: number of frames per execution.
+        form: the form of the two registers, as in [`lfsr`][r4dio.bitseq.lfsr].
 
     Returns:
         The output socket of the task `generate`, `n` bits per frame.
@@ -209,7 +239,7 @@ def gold(
     if not (isinstance(polynomials, (list, tuple)) and len(polynomials) == 2
             and all(isinstance(p, (list, tuple, str)) for p in polynomials)):
         raise ValueError(f"a Gold sequence has two registers, such as ([5, 2], [5, 4, 3, 2]), got {polynomials!r}.")
-    polys, seeds = _spec(list(polynomials), seeds)
+    polys, seeds = _spec(list(polynomials), seeds, form)
     return _source(n, polys, seeds, skip, per_frame, dtype, n_frames)
 
 
@@ -241,7 +271,7 @@ def _self_scrambler(x, polynomial, seed, skip, soft, per_frame, task) -> spu.Soc
     return getattr(mdl, task)(x)
 
 
-def _scrambler(x, polynomial, seed, skip, soft, per_frame, task, self_sync=False) -> spu.Socket:
+def _scrambler(x, polynomial, seed, skip, soft, per_frame, task, self_sync=False, form="fibonacci") -> spu.Socket:
     dtype = x.dtype.name
     if dtype not in _DTYPES:
         raise TypeError(f"the scrambler processes {', '.join(_DTYPES)} sockets, '{x.name}' is {dtype}.")
@@ -249,7 +279,7 @@ def _scrambler(x, polynomial, seed, skip, soft, per_frame, task, self_sync=False
         raise ValueError(f"'skip' has to be non-negative, got {skip}.")
     if self_sync:
         return _self_scrambler(x, polynomial, seed, skip, soft, per_frame, task)
-    polys, seeds = _spec(polynomial, seed)
+    polys, seeds = _spec(polynomial, seed, form)
     n_frames = x.task.module.n_frames
     mdl = getattr(_cpp, f"Scrambler_{dtype}")(
         x.n_elmts // n_frames, polys, seeds, int(skip), bool(per_frame), bool(soft), task
@@ -267,6 +297,7 @@ def scramble(
     soft: bool = False,
     per_frame: bool = True,
     self_sync: bool = False,
+    form: str = "fibonacci",
 ) -> spu.Socket:
     """Additive scrambler: the bits of an LFSR (or Gold) sequence $s$ flip the data.
 
@@ -301,6 +332,8 @@ def scramble(
             seed in the register at each frame.
         self_sync: `True` for the self-synchronizing scrambler (one register, bits, no `skip`).
             Its seed is then the bits sent before the first one: the last one first.
+        form: the form of the register(s) of the additive scrambler, as in
+            [`lfsr`][r4dio.bitseq.lfsr].
 
     Returns:
         The scrambled socket, same size and dtype.
@@ -314,7 +347,9 @@ def scramble(
         Module `Scrambler_<dtype>`, task `scramble`, sockets `in` and `out`. Replicable with
         `per_frame=True` (the bits of a frame are computed once); otherwise not, and `reset()`
         starts the sequence again. For instance, the base-band scrambler of DVB-S2 is
-        `scramble(x, "1 + x^14 + x^15", "100101010000000")`. With `self_sync`, module
+        `scramble(x, "1 + x^14 + x^15", "100101010000000")`, and the whitening of Bluetooth
+        Low Energy, a Galois register whose cell 0 is 1 and cells 1 to 6 the channel index, is
+        `scramble(x, [7, 4], "1" + f"{channel:06b}", form="galois")`. With `self_sync`, module
         `Self_scrambler_<dtype>`, replicable with `per_frame=True`; the scrambler of 802.11b
         (long preamble) is `scramble(x, [7, 4], "1101100", self_sync=True)`.
 
@@ -325,7 +360,7 @@ def scramble(
         >>> print(r4.scramble(x, [3, 2], "100", self_sync=True).numpy)  # y[k] = x[k] ^ y[k-2] ^ y[k-3]
         [[0 1 1 1 0 0 1]]
     """
-    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "scramble", self_sync)
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "scramble", self_sync, form)
 
 
 def descramble(
@@ -336,6 +371,7 @@ def descramble(
     soft: bool = False,
     per_frame: bool = True,
     self_sync: bool = False,
+    form: str = "fibonacci",
 ) -> spu.Socket:
     """Descrambler: the inverse of [`scramble`][r4dio.bitseq.scramble], with the same sequence.
 
@@ -353,6 +389,7 @@ def descramble(
         soft: `False` for bits, `True` for soft values.
         per_frame: `True` to start the sequence again at each frame, `False` to go on.
         self_sync: `True` for the self-synchronizing descrambler (one register, bits).
+        form: the form of the register(s), as in [`lfsr`][r4dio.bitseq.lfsr].
 
     Returns:
         The descrambled socket, same size and dtype.
@@ -375,4 +412,4 @@ def descramble(
         >>> print(r4.descramble(z, [3, 2], "000", self_sync=True).numpy)  # another seed: 3 bits differ
         [[0 0 1 1 0 0 1]]
     """
-    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble", self_sync)
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble", self_sync, form)

@@ -27,6 +27,15 @@ At each step, the register sums (mod 2) its tapped cells, outputs this bit and s
 $s[k] = s[k - t_1] \oplus s[k - t_2] \oplus \dots$ for the taps $t_1, t_2, \dots$ The first
 bit of the sequence is the first one the register computes.
 
+Some standards draw the register the other way, as a Galois register: its last cell
+$c_{m-1}$ is output, goes back to the first cell $c_0$ and, through an exclusive or, into each
+cell $c_t$ of a tap. Give it as written with `form="galois"`, its seed from $c_0$ to
+$c_{m-1}$; the whitening of Bluetooth Low Energy, for instance:
+
+| Register | Written in the standard | Polynomial | Seed | Form |
+|----------|-------------------------|------------|------|------|
+| Bluetooth LE, whitening | $x^7 + x^4 + 1$, position 0 at 1, positions 1 to 6 the channel index | `[7, 4]` | `"1" + f"{channel:06b}"` | `"galois"` |
+
 ## Scrambling and descrambling
 
 A frame of identical bits has no transition, which a receiver needs to keep its timing, and
