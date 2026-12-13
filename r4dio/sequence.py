@@ -1,0 +1,322 @@
+r"""Binary sequences of linear feedback shift registers (LFSR): m-sequences, Gold sequences, and
+the additive scrambler that they drive.
+
+A register is written as in the standards, with no standard built in:
+
+- its **polynomial** is the list of the exponents of its taps, without the constant term:
+  `[15, 14]` for $1 + x^{14} + x^{15}$ (DVB-S2), `[9, 5]` for $x^9 + x^5 + 1$ (PRBS9); or the
+  polynomial itself, as a string: `"1 + x^14 + x^15"` (`x**14` too, the terms in any order);
+- its **seed** is the initial content of the register, a string of bits from the first cell
+  to the last: `"100101010000000"` (DVB-S2). By default, all ones.
+
+At each step, the register computes the sum (mod 2) of its tapped cells, outputs it and shifts
+it in:
+
+$$b = r_{t_1} \oplus r_{t_2} \oplus \dots, \qquad (r_1, r_2, \dots, r_m) \leftarrow (b, r_1, \dots, r_{m-1})$$
+
+that is, $s[k] = s[k - t_1] \oplus s[k - t_2] \oplus \dots$: the cell $r_i$ holds the bit
+output $i$ steps before.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Optional, Sequence, Union
+
+import streampu as spu
+
+from . import _cpp
+from ._factory import register
+
+Taps = Union[Sequence[int], str]
+
+_DTYPES = ("int8", "int32", "float32", "float64")
+
+
+_TERM = re.compile(r"^(?:1|x(?:\s*(?:\^|\*\*)\s*(\d+))?)$")
+
+
+def _parse(text: str) -> list[int]:
+    """Taps of a polynomial written as a string, "1 + x^14 + x^15" (or x**14, in any order)."""
+    exps = []
+    for term in text.lower().replace(" ", "").split("+"):
+        match = _TERM.match(term)
+        if not match:
+            raise ValueError(f"cannot read the term '{term}' of the polynomial {text!r}: write it as \"1 + x^14 + x^15\".")
+        exps.append(0 if term == "1" else int(match.group(1) or 1))
+    if 0 not in exps:
+        raise ValueError(f"the polynomial of a register has the constant term 1, as in \"1 + x^14 + x^15\", got {text!r}.")
+    if len(set(exps)) != len(exps):
+        raise ValueError(f"the terms of the polynomial {text!r} are distinct.")
+    return [e for e in exps if e]
+
+
+def _register(taps: Union[Taps, str], seed: Optional[str]) -> tuple[int, int]:
+    """Polynomial and seed of the C++ kernel (recurrence s[k + m] = sum g_i s[k + i], seed =
+    its first m bits) of a register given by its taps (or its polynomial as a string) and its
+    initial content."""
+    if isinstance(taps, str):
+        taps = _parse(taps)
+    if not isinstance(taps, (list, tuple)) or not all(isinstance(t, int) and not isinstance(t, bool) for t in taps):
+        raise ValueError(
+            f"a polynomial is the list of the exponents of its taps, such as [15, 14], or a string, such as "
+            f"\"1 + x^14 + x^15\", got {taps!r}."
+        )
+    taps = [int(t) for t in taps]
+    if not taps or len(set(taps)) != len(taps) or any(t < 1 for t in taps):
+        raise ValueError(f"the exponents of the taps are distinct and at least 1, such as [15, 14], got {taps}.")
+    m = max(taps)
+    if m > 63:
+        raise ValueError(f"the degree of a register has to be at most 63, got {m}.")
+    if seed is None:
+        r = [1] * m
+    else:
+        if not isinstance(seed, str) or len(seed) != m or set(seed) - {"0", "1"}:
+            raise ValueError(f"the seed is the content of the {m} cells of the register, a string of {m} bits, got {seed!r}.")
+        r = [int(c) for c in seed]
+    if not any(r):
+        raise ValueError("the seed has to hold at least one 1: a register of zeros outputs only zeros.")
+    s = r[::-1]  # the bits output before: s[-m] ... s[-1]
+    for _ in range(m):
+        s.append(sum(s[-t] for t in taps) % 2)
+    poly = (1 << m) | sum(1 << (m - t) for t in taps)
+    return poly, sum(b << i for i, b in enumerate(s[m:]))
+
+
+def _spec(polynomial, seed) -> tuple[list[int], list[int]]:
+    """Kernel polynomials and seeds of one register (taps, seed) or of two (a pair of each)."""
+    if isinstance(polynomial, (list, tuple)) and polynomial and all(isinstance(p, (list, tuple, str)) for p in polynomial):
+        regs = list(polynomial)
+        seeds = [None] * len(regs) if seed is None else list(seed)
+        if isinstance(seed, str) or len(seeds) != len(regs):
+            raise ValueError(f"give one seed per register: {len(regs)} polynomials, seeds {seed!r}.")
+    else:
+        regs, seeds = [polynomial], [seed]
+    pairs = [_register(t, s) for t, s in zip(regs, seeds)]
+    return [p for p, _ in pairs], [s for _, s in pairs]
+
+
+def _source(n, polys, seeds, skip, per_frame, dtype, n_frames) -> spu.Socket:
+    if dtype not in _DTYPES:
+        raise TypeError(f"the dtype of the bits is one of {', '.join(_DTYPES)}, got {dtype}.")
+    if n < 1 or n_frames < 1 or skip < 0:
+        raise ValueError("'n' and 'n_frames' have to be positive, 'skip' non-negative.")
+    mdl = getattr(_cpp, f"Sequence_source_{dtype}")(int(n), polys, seeds, int(skip), bool(per_frame))
+    mdl.n_frames = int(n_frames)
+    register(mdl.generate)
+    return mdl.generate()
+
+
+def lfsr(
+    n: int,
+    polynomial: Taps,
+    seed: Optional[str] = None,
+    skip: int = 0,
+    per_frame: bool = False,
+    dtype: str = "int32",
+    n_frames: int = 1,
+) -> spu.Socket:
+    """Source of the bits of a linear feedback shift register (PRBS, m-sequence).
+
+    $$s[k] = s[k - t_1] \\oplus s[k - t_2] \\oplus \\dots$$
+
+    for the taps $t_1, t_2, \\dots$ of the polynomial. A primitive polynomial of degree $m$
+    gives a sequence of period $2^m - 1$ (an m-sequence), with any seed but zeros.
+
+    Args:
+        n: number of bits per frame.
+        polynomial: the exponents of the taps, as in the standards, without the constant term:
+            `[9, 5]` for $x^9 + x^5 + 1$; or the polynomial as a string, `"x^9 + x^5 + 1"`.
+            The highest exponent is the length $m \\leq 63$ of the register.
+        seed: initial content of the register, a string of $m$ bits from the first cell to
+            the last, not all zeros; `None` for all ones.
+        skip: number of bits dropped at the start.
+        per_frame: `True` to start the sequence again at each frame (the same bits in every
+            frame), `False` to go on from frame to frame.
+        dtype: `"int8"`, `"int32"`, `"float32"` or `"float64"`; the bits are 0 or 1.
+        n_frames: number of frames per execution.
+
+    Returns:
+        The output socket of the task `generate`, `n` bits per frame.
+
+    Raises:
+        ValueError: `n` or `n_frames` not positive, negative `skip`, taps not distinct, below
+            1 or above 63, a string polynomial unreadable or without its constant term 1, seed
+            not a string of $m$ bits or all zeros.
+        TypeError: unknown dtype.
+
+    Notes:
+        Module `Sequence_source_<dtype>`, task `generate`, socket `out`. Replicable with
+        `per_frame=True` (its bits are computed once); otherwise not, and `reset()` starts
+        the sequence again. The first bit is the first one the register computes, from its seed.
+
+    Examples:
+        >>> s = r4.lfsr(10, [3, 2])  # x^3 + x^2 + 1, all ones: period 7
+        >>> print(s.numpy)
+        [[0 0 1 0 1 1 1 0 0 1]]
+        >>> print(r4.lfsr(10, "x^3 + x^2 + 1").numpy)  # the same register
+        [[0 0 1 0 1 1 1 0 0 1]]
+    """
+    polys, seeds = _spec(polynomial, seed)
+    return _source(n, polys, seeds, skip, per_frame, dtype, n_frames)
+
+
+def gold(
+    n: int,
+    polynomials: tuple[Taps, Taps],
+    seeds: Optional[tuple[str, str]] = None,
+    skip: int = 0,
+    per_frame: bool = False,
+    dtype: str = "int32",
+    n_frames: int = 1,
+) -> spu.Socket:
+    """Source of the bits of a Gold sequence: the sum of the sequences of two registers.
+
+    $$c[k] = s_1[k + K] \\oplus s_2[k + K]$$
+
+    where $s_1$ and $s_2$ are the sequences of [`lfsr`][r4dio.sequence.lfsr] and $K$ is
+    `skip`. With a preferred pair of polynomials, the seeds give a family of sequences of low
+    cross-correlation (scrambling and spreading codes, cell or user identities).
+
+    Args:
+        n: number of bits per frame.
+        polynomials: the two registers, as in [`lfsr`][r4dio.sequence.lfsr]: such as
+            `([5, 2], [5, 4, 3, 2])` or `("1 + x^2 + x^5", "1 + x^2 + x^3 + x^4 + x^5")`.
+        seeds: the initial contents of the two registers, strings of bits; `None` for all ones.
+        skip: $K$, the number of bits dropped at the start.
+        per_frame: `True` to start the sequence again at each frame, `False` to go on.
+        dtype: `"int8"`, `"int32"`, `"float32"` or `"float64"`; the bits are 0 or 1.
+        n_frames: number of frames per execution.
+
+    Returns:
+        The output socket of the task `generate`, `n` bits per frame.
+
+    Raises:
+        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or not two registers.
+        TypeError: unknown dtype.
+
+    Notes:
+        Module `Sequence_source_<dtype>`, task `generate`, socket `out`; replicable with
+        `per_frame=True`. For instance, the pseudo-random sequence of 5G NR (TS 38.211, 5.2.1),
+        whose registers hold $x(30), \\dots, x(0)$ and whose first 31 bits are their seeds, is
+        `gold(n, ([31, 28], [31, 30, 29, 28]), ("0" * 30 + "1", f"{c_init:031b}"), skip=1600 - 31)`.
+
+    Examples:
+        >>> c = r4.gold(12, ([5, 2], [5, 4, 3, 2]), ("00001", "10011"))  # a preferred pair
+        >>> print(c.numpy)
+        [[1 0 0 1 1 1 1 0 0 1 1 1]]
+    """
+    if not (isinstance(polynomials, (list, tuple)) and len(polynomials) == 2
+            and all(isinstance(p, (list, tuple, str)) for p in polynomials)):
+        raise ValueError(f"a Gold sequence has two registers, such as ([5, 2], [5, 4, 3, 2]), got {polynomials!r}.")
+    polys, seeds = _spec(list(polynomials), seeds)
+    return _source(n, polys, seeds, skip, per_frame, dtype, n_frames)
+
+
+def _scrambler(x, polynomial, seed, skip, soft, per_frame, task) -> spu.Socket:
+    dtype = x.dtype.name
+    if dtype not in _DTYPES:
+        raise TypeError(f"the scrambler processes {', '.join(_DTYPES)} sockets, '{x.name}' is {dtype}.")
+    if skip < 0:
+        raise ValueError(f"'skip' has to be non-negative, got {skip}.")
+    polys, seeds = _spec(polynomial, seed)
+    n_frames = x.task.module.n_frames
+    mdl = getattr(_cpp, f"Scrambler_{dtype}")(
+        x.n_elmts // n_frames, polys, seeds, int(skip), bool(per_frame), bool(soft), task
+    )
+    mdl.n_frames = n_frames
+    register(getattr(mdl, task))
+    return getattr(mdl, task)(x)
+
+
+def scramble(
+    x: spu.Socket,
+    polynomial: Union[Taps, Sequence[Taps]],
+    seed: Union[None, str, Sequence[str]] = None,
+    skip: int = 0,
+    soft: bool = False,
+    per_frame: bool = True,
+) -> spu.Socket:
+    """Additive scrambler: the bits of an LFSR (or Gold) sequence $s$ flip the data.
+
+    $$y[k] = x[k] \\oplus s[k] \\quad \\text{(bits)}, \\qquad y[k] = (1 - 2 s[k])\\, x[k] \\quad \\text{(soft values)}$$
+
+    Scrambling breaks the long runs of identical bits and spreads the spectrum; the receiver
+    applies the same operation, [`descramble`][r4dio.sequence.descramble], with the same
+    sequence. The sequence is the one of [`lfsr`][r4dio.sequence.lfsr], or of
+    [`gold`][r4dio.sequence.gold] when two polynomials and two seeds are given.
+
+    Args:
+        x: socket of bits (0 or 1) or, with `soft=True`, of soft values (LLR, $\\pm 1$
+            symbols): `int8`, `int32`, `float32` or `float64`, processed value by value.
+        polynomial: the taps of the register, such as `[15, 14]` or `"1 + x^14 + x^15"`, or two
+            registers for a Gold sequence.
+        seed: the initial content of the register (a string of bits), or a pair of them;
+            `None` for all ones.
+        skip: number of bits of the sequence dropped at the start.
+        soft: `False` for bits ($x \\oplus s$), `True` for soft values (sign changed where
+            $s = 1$).
+        per_frame: `True` to start the sequence again at each frame (a scrambler aligned on the
+            frames), `False` to go on from frame to frame.
+
+    Returns:
+        The scrambled socket, same size and dtype.
+
+    Raises:
+        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or negative `skip`.
+        TypeError: dtype of `x` other than int8, int32, float32 or float64.
+
+    Notes:
+        Module `Scrambler_<dtype>`, task `scramble`, sockets `in` and `out`. Replicable with
+        `per_frame=True` (the bits of a frame are computed once); otherwise not, and `reset()`
+        starts the sequence again. For instance, the base-band scrambler of DVB-S2 is
+        `scramble(x, "1 + x^14 + x^15", "100101010000000")`.
+
+    Examples:
+        >>> x = spu.array(np.zeros(7, dtype=np.int32))
+        >>> print(r4.scramble(x, [3, 2]).numpy)  # zeros give the sequence itself
+        [[0 0 1 0 1 1 1]]
+    """
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "scramble")
+
+
+def descramble(
+    x: spu.Socket,
+    polynomial: Union[Taps, Sequence[Taps]],
+    seed: Union[None, str, Sequence[str]] = None,
+    skip: int = 0,
+    soft: bool = False,
+    per_frame: bool = True,
+) -> spu.Socket:
+    """Descrambler: the inverse of [`scramble`][r4dio.sequence.scramble], with the same sequence.
+
+    An additive scrambler is its own inverse ($x \\oplus s \\oplus s = x$): this is the same
+    operation, in a task named `descramble`. With `soft=True`, it descrambles the LLR of the
+    demodulator before the decoder.
+
+    Args:
+        x: scrambled socket: bits, or soft values with `soft=True`.
+        polynomial: the taps of the register, or of two registers for a Gold sequence.
+        seed: the initial content of the register, or a pair of them; `None` for all ones.
+        skip: number of bits of the sequence dropped at the start.
+        soft: `False` for bits, `True` for soft values.
+        per_frame: `True` to start the sequence again at each frame, `False` to go on.
+
+    Returns:
+        The descrambled socket, same size and dtype.
+
+    Raises:
+        ValueError: as [`lfsr`][r4dio.sequence.lfsr], or negative `skip`.
+        TypeError: dtype of `x` other than int8, int32, float32 or float64.
+
+    Notes:
+        Module `Scrambler_<dtype>`, task `descramble`, sockets `in` and `out`; replicable with
+        `per_frame=True`.
+
+    Examples:
+        >>> b = spu.array(np.array([1, 1, 0, 1, 0, 0, 1], dtype=np.int32))
+        >>> y = r4.descramble(r4.scramble(b, [3, 2]), [3, 2])
+        >>> print(y.numpy)
+        [[1 1 0 1 0 0 1]]
+    """
+    return _scrambler(x, polynomial, seed, skip, soft, per_frame, "descramble")
