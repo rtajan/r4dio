@@ -2,8 +2,8 @@
  * \file
  * \brief Binary sequences of LFSR (m-sequences, Gold sequences) and additive scrambler.
  */
-#ifndef R4DIO_SEQUENCE_HPP_
-#define R4DIO_SEQUENCE_HPP_
+#ifndef R4DIO_LFSR_HPP_
+#define R4DIO_LFSR_HPP_
 
 #include <cstdint>
 #include <type_traits>
@@ -17,12 +17,12 @@ namespace r4dio
 {
 
 /*!
- * \class Sequence_base
+ * \class LFSR_base
  * The sequence of a Bit_sequence, either restarted at each frame (`per_frame`: the n bits of a
  * frame are computed once, the tasks are replicable) or running from frame to frame (not
  * replicable; reset() starts it again).
  */
-class Sequence_base
+class LFSR_base
   : public spu::module::Stateful
   , public spu::tools::Interface_reset
 {
@@ -33,7 +33,7 @@ class Sequence_base
     std::vector<uint8_t> bits; // the bits of the current frame
 
   public:
-    Sequence_base(const size_t n,
+    LFSR_base(const size_t n,
                   const std::vector<uint64_t>& polynomials,
                   const std::vector<uint64_t>& seeds,
                   const size_t skip,
@@ -48,7 +48,7 @@ class Sequence_base
         if (per_frame) this->gen.generate(this->bits.data(), n);
     }
 
-    virtual ~Sequence_base() = default;
+    virtual ~LFSR_base() = default;
 
     size_t get_n() const { return this->n; }
     bool get_per_frame() const { return this->per_frame; }
@@ -76,36 +76,36 @@ class Sequence_base
 };
 
 /*!
- * \class Sequence_source
+ * \class LFSR_source
  * Source of the bits (0 or 1) of an LFSR or Gold sequence. Task `generate`, socket `out`.
  */
 template<typename D>
-class Sequence_source : public Sequence_base
+class LFSR_source : public LFSR_base
 {
   public:
-    Sequence_source(const size_t n,
+    LFSR_source(const size_t n,
                     const std::vector<uint64_t>& polynomials,
                     const std::vector<uint64_t>& seeds,
                     const size_t skip,
                     const bool per_frame)
-      : Sequence_base(n, polynomials, seeds, skip, per_frame)
+      : LFSR_base(n, polynomials, seeds, skip, per_frame)
     {
-        this->set_name("Sequence_source");
-        this->set_short_name("Sequence_source");
+        this->set_name("LFSR_source");
+        this->set_short_name("LFSR_source");
         auto& t = this->create_task("generate");
         auto s_out = this->template create_socket_out<D>(t, "out", n);
         this->create_codelet(t,
                              [s_out](spu::module::Module& m, spu::runtime::Task& tsk, const size_t) -> int
                              {
-                                 static_cast<Sequence_source&>(m)._generate(tsk[s_out].template get_dataptr<D>());
+                                 static_cast<LFSR_source&>(m)._generate(tsk[s_out].template get_dataptr<D>());
                                  return spu::runtime::status_t::SUCCESS;
                              });
         this->set_replicability();
     }
 
-    Sequence_source* clone() const override
+    LFSR_source* clone() const override
     {
-        auto m = new Sequence_source(*this);
+        auto m = new LFSR_source(*this);
         m->deep_copy(*this);
         return m;
     }
@@ -127,7 +127,7 @@ class Sequence_source : public Sequence_base
  * `in` and `out`.
  */
 template<typename D>
-class Scrambler : public Sequence_base
+class Scrambler : public LFSR_base
 {
   protected:
     const bool soft;
@@ -140,7 +140,7 @@ class Scrambler : public Sequence_base
               const bool per_frame,
               const bool soft,
               const std::string& task_name)
-      : Sequence_base(n, polynomials, seeds, skip, per_frame)
+      : LFSR_base(n, polynomials, seeds, skip, per_frame)
       , soft(soft)
     {
         if (task_name != "scramble" && task_name != "descramble")
@@ -188,4 +188,4 @@ class Scrambler : public Sequence_base
 
 } // namespace r4dio
 
-#endif // R4DIO_SEQUENCE_HPP_
+#endif // R4DIO_LFSR_HPP_

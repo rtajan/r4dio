@@ -67,7 +67,7 @@ void wrap_radio(py::module_& m);
 void wrap_ofdm(py::module_& m);
 void wrap_channel(py::module_& m);
 void wrap_receiver(py::module_& m);
-void wrap_sequence(py::module_& m);
+void wrap_lfsr(py::module_& m);
 
 } // namespace wrapper
 } // namespace r4dio
