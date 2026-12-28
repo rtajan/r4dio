@@ -57,6 +57,18 @@ def test_fir(dtype, iq, L):
 
 @pytest.mark.parametrize("dtype", DTYPES, ids=["float32", "float64"])
 @pytest.mark.parametrize("iq", [False, True], ids=["real", "iq"])
+@pytest.mark.parametrize("n", [1, 7, 29, 100, 257], ids=lambda n: f"n{n}")
+def test_fir_frame_sizes(dtype, iq, n):
+    """The kernel works by blocks of registers: frames shorter than a block, or with a remainder."""
+    s = _signal(2 * F * n, iq, dtype)
+    h = np.random.default_rng(1).standard_normal(23)
+    out = _run_twice(lambda x: r4.fir(x, h, iq=iq), s, iq)
+    ref = np.convolve(s.astype(np.complex128 if iq else np.float64), h)[: len(s)]
+    np.testing.assert_allclose(out, _reals(ref, iq), **_tol(dtype))
+
+
+@pytest.mark.parametrize("dtype", DTYPES, ids=["float32", "float64"])
+@pytest.mark.parametrize("iq", [False, True], ids=["real", "iq"])
 @pytest.mark.parametrize("L", [2, 3, 7, 22, 40, 64], ids=lambda L: f"L{L}")
 def test_fir_equal_taps(dtype, iq, L):
     """Equal coefficients (a moving sum or average) take another kernel: the same output."""

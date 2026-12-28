@@ -10,7 +10,7 @@ version = "0.0.1"
 description = "R4DIO: Real-time Accelerated DSP and I/Q Operations, signal processing and SDR modules for StreamPU."
 readme = "README.md"
 requires-python = ">=3.10"
-# The wheels also contain third-party code: StreamPU, cpptrace and nlohmann/json (MIT),
+# The wheels also contain third-party code: StreamPU, cpptrace, nlohmann/json and MIPP (MIT),
 # pybind11 and pocketfft (BSD-3-Clause) and rang (Unlicense), see THIRD_PARTY_NOTICES.md
 license = "MIT AND BSD-3-Clause AND Unlicense"
 license-files = [
@@ -22,6 +22,7 @@ license-files = [
   "licenses/rang/LICENSE",
   "licenses/pybind11/LICENSE",
   "licenses/pocketfft/LICENSE.md",
+  "licenses/MIPP/LICENSE",
 ]
 dependencies = ["streampu @ git+https://github.com/rtajan/pystreampu.git@d40e3982f68cf605c1218ab003e7090f6d2dfb08", "numpy"]
 
