@@ -18,6 +18,18 @@ from building pyStreamPU again from GitHub: it is already installed by the first
 
 A C++20 compiler and CMake are needed.
 
+## Instruction set
+
+The FIR filters use SIMD registers through [MIPP](https://github.com/aff3ct/MIPP). By default R4DIO is
+built for every processor of the platform (SSE2 on x86-64, NEON on ARM64). To use all the instructions
+of this computer:
+
+```bash
+.venv/bin/pip install --no-build-isolation --no-deps -C cmake.define.R4DIO_SIMD_FLAGS=-march=native .
+```
+
+This build may not run on an older processor.
+
 ## Radio drivers
 
 The driver `sim` (simulated radio) is always there. The others depend on the libraries

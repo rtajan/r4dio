@@ -31,7 +31,14 @@ file(GLOB_RECURSE R4DIO_WRAPPER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/cpp/src/*.c
 pybind11_add_module(_cpp MODULE ${R4DIO_WRAPPER_SOURCES})
 target_include_directories(_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_include_directories(_cpp SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/pocketfft)
+target_include_directories(_cpp SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lib/MIPP/include)
 target_compile_definitions(_cpp PRIVATE POCKETFFT_NO_MULTITHREADING)
+
+# Instruction set of the SIMD kernels (MIPP) and of the vectorized loops. Empty: the one that every
+# processor of the platform has (SSE2 on x86-64, NEON on ARM64).
+set(R4DIO_SIMD_FLAGS "" CACHE STRING "Options of the compiler for the instruction set, e.g. -march=native")
+separate_arguments(R4DIO_SIMD_OPTIONS NATIVE_COMMAND "${R4DIO_SIMD_FLAGS}")
+target_compile_options(_cpp PRIVATE ${R4DIO_SIMD_OPTIONS})
 target_link_libraries(_cpp PRIVATE spu::spu-static-lib)
 
 # Radio drivers. SoapySDR (Boost Software License) is used when found; UHD (GPLv3) only on
