@@ -9,11 +9,73 @@
 #define R4DIO_KERNEL_FIR_HPP_
 
 #include <cstddef>
+#include <cstring>
+
+// SIMD version of `fir`, with the vector extensions of GCC and Clang. On x86-64 it is compiled for
+// AVX2 whatever the options of the build, and `fir` calls it when the processor has AVX2.
+#if defined(__GNUC__) || defined(__clang__)
+#define R4DIO_FIR_SIMD
+#if defined(__x86_64__)
+#define R4DIO_FIR_TARGET __attribute__((target("avx2")))
+#else
+#define R4DIO_FIR_TARGET
+#endif
+#endif
 
 namespace r4dio
 {
 namespace kernel
 {
+
+#ifdef R4DIO_FIR_SIMD
+/*!
+ * Outputs [i, i + N V) of `fir`, by registers of V reals: the sums stay in N registers during the
+ * loop on the coefficients, instead of going through the memory for each coefficient.
+ */
+template<typename R, size_t S, size_t V, size_t N>
+R4DIO_FIR_TARGET __attribute__((always_inline)) inline void
+fir_block(const R* h, const size_t L, const R* ext, R* y, const size_t i)
+{
+    typedef R vec __attribute__((vector_size(V * sizeof(R))));
+    vec sum[N] = {};
+    for (size_t k = 0; k < L; k++)
+    {
+        const R* e = ext + i + S * (L - 1 - k);
+        const vec hk = h[k] - vec{};
+        for (size_t v = 0; v < N; v++)
+        {
+            vec x;
+            std::memcpy(&x, e + v * V, sizeof(vec));
+            sum[v] += hk * x;
+        }
+    }
+    std::memcpy(y + i, sum, sizeof(sum));
+}
+
+/*!
+ * `fir` by blocks of 6 registers of 32 bytes, then of 1, then real by real. Each output is the same
+ * sum, in the same order, as in the plain loops of `fir`: the results are the same, bit for bit
+ * (AVX2 without FMA: a fused product would change the last bits).
+ */
+template<typename R, size_t S>
+R4DIO_FIR_TARGET void
+fir_simd(const R* h, const size_t L, const R* ext, R* y, const size_t n_reals)
+{
+    constexpr size_t V = 32 / sizeof(R);
+    size_t i = 0;
+    for (; i + 6 * V <= n_reals; i += 6 * V)
+        fir_block<R, S, V, 6>(h, L, ext, y, i);
+    for (; i + V <= n_reals; i += V)
+        fir_block<R, S, V, 1>(h, L, ext, y, i);
+    for (; i < n_reals; i++)
+    {
+        R sum = R(0);
+        for (size_t k = 0; k < L; k++)
+            sum += h[k] * ext[i + S * (L - 1 - k)];
+        y[i] = sum;
+    }
+}
+#endif
 
 /*!
  * y[i] = sum_{k=0}^{L-1} h[k] ext[i + S (L-1-k)], for i in [0, n_reals).
@@ -26,6 +88,15 @@ template<typename R, size_t S>
 inline void
 fir(const R* h, const size_t L, const R* ext, R* y, const size_t n_reals)
 {
+#ifdef R4DIO_FIR_SIMD
+#ifdef __x86_64__
+    static const bool simd = __builtin_cpu_supports("avx2");
+#else
+    constexpr bool simd = true;
+#endif
+    if (simd)
+        return fir_simd<R, S>(h, L, ext, y, n_reals);
+#endif
     for (size_t i = 0; i < n_reals; i++)
         y[i] = R(0);
     // Loop on the coefficients outside: the inner loop is contiguous and vectorizable.
